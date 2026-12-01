@@ -17,8 +17,8 @@ The catalogue covers favourable polytopes at $h^{1,1}=1$ through $8$ and their f
 | 5 | 4,897 | 56,714 | 74,471 | 1,709,590 | [ZIP · 90 MB](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/download/h1-h6-20261120/h11-5-four-tables.zip) |
 | 6 | 16,608 | 584,281 | 252,068 | 17,576,040 | [ZIP · 1.05 GB](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/download/h1-h6-20261120/h11-6-four-tables.zip) |
 | 7 | 48,221 | 5,990,333 | 730,422 | 179,981,786 | [68 ZIP volumes · 6.24 GB](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/h7-20261122) |
-| 8 | 120,759 | 61,096,127 | — | 1,834,407,208 | [259 ZIP volumes · 64.14 GB](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/h8-20261201) |
-| **Total** | **191,954** | **67,733,363** | **—** | **2,033,853,164** | |
+| 8 | 120,759 | 61,096,127 | 1,826,138 | 1,834,407,208 | [259 ZIP volumes · 64.14 GB](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/h8-20261201) |
+| **Total** | **191,954** | **67,733,363** | **2,905,543** | **2,033,853,164** | |
 
 Rank eight has 1,832,883,810 REF eigenfamilies and 1,523,398 NID eigenfamilies. The generic smoothness verdict is unresolved for 9,060 families within the per-family budget of 10 seconds and 4 GiB.
 
