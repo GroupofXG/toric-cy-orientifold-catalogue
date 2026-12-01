@@ -29,8 +29,8 @@ An involution is counted once on its polytope and can occur on several FRSTs. Th
 The rank-eight reader locates public IDs and filters polytopes by $h^{2,1}$, NID availability and finite Cox action. Open the corresponding volume or original batch ZIP in the page to inspect fixed loci, Euler data, and the linked tables. The single-batch downloader fetches just the required ZIP member and verifies its SHA-256. [Rank-eight reader](https://groupofxg.github.io/toric-cy-orientifold-catalogue/rank-eight.html) · [Single-batch downloader](fetch_h8_batch.py)
 
 ```sh
-python fetch_h8_batch.py P8_K11
-python select_families.py 'h8_b*.zip' --kind REF --plane O7 --count
+python fetch_h8_batch.py P8_K11 --output P8_K11.zip
+python select_families.py P8_K11.zip --kind REF --plane O7 --count
 ```
 
 You can start with a physics question even if you do not know a catalogue ID. Select a Hodge number and the O-planes that must occur together, then narrow the results by involution type, parity or generic smoothness. Each match is one polynomial eigenfamily on one triangulation for one involution. Open its ID to inspect the fixed components and their equations, or share the query URL with a colleague.
