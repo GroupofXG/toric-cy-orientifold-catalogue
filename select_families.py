@@ -16,7 +16,7 @@ from zipfile import BadZipFile, ZipFile
 PLANE_BITS = {"O3": 1, "O5": 2, "O7": 4, "O9": 8, None: 16}
 ACTION_KINDS = {"reflection": ("R", "REF"), "divisor_exchange": ("I", "NID")}
 MAX_SAFE_INTEGER = 2**53 - 1
-CATEGORIES = {"rank": tuple("1234567"), "kind": ("NID", "REF"),
+CATEGORIES = {"rank": tuple("12345678"), "kind": ("NID", "REF"),
               "smooth": ("smooth", "singular", "null"), "parity": ("1", "-1"),
               "omega": ("1", "-1"), "finite": ("0", "1"),
               "fixed": ("listed", "empty", "unavailable")}
@@ -172,7 +172,7 @@ def scan(archive, prefix, filters, count_only):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", nargs="+", help="Rank ZIP files or rank-seven archive parts; wildcards are accepted")
+    parser.add_argument("archive", nargs="+", help="Rank ZIP files, original batch ZIP files, or numbered archive volumes")
     parser.add_argument("--query-url", help="Apply all property filters from a search link, across every results page")
     parser.add_argument("--id", help="exact orientifold_id")
     parser.add_argument("--kind", choices=("NID", "REF"))
@@ -203,6 +203,7 @@ def main():
     with ExitStack() as stack:
         archives = []
         whole_ranks = set()
+        volume_ranks = set()
         seen_batches = set()
         paths = []
         for pattern in args.archive:
@@ -216,26 +217,31 @@ def main():
             except (BadZipFile, OSError) as exc:
                 parser.error(f"{path}: {exc}")
             names = archive.namelist()
-            batches = [n for n in names if re.fullmatch(r"batches/h7_b[0-9]{5}\.zip",n)]
+            batches = [n for n in names if re.fullmatch(r"batches/h[78]_b[0-9]{5}\.zip",n)]
             members = [n for n in names if re.fullmatch(r"h11=[0-9]+/orientifolds\.jsonl", n)]
             if batches:
                 batch_names = set(batches)
-                if members or 7 in whole_ranks:
-                    parser.error(f"{path}: overlapping rank-seven inputs")
+                ranks = {int(n[len("batches/h")]) for n in batches}
+                if len(ranks)!=1:
+                    parser.error(f"{path}: one volume must contain one rank")
+                rank, = ranks
+                if members or rank in whole_ranks:
+                    parser.error(f"{path}: overlapping rank-{rank} inputs")
                 if len(batches) != len(batch_names) or seen_batches.intersection(batch_names):
-                    parser.error(f"{path}: duplicate rank-seven batch")
+                    parser.error(f"{path}: duplicate batch")
                 if any(n.startswith("batches/") and not n.endswith("/") and n not in batch_names for n in names):
                     parser.error(f"{path}: unexpected member in batches/")
                 seen_batches.update(batches)
-                prefix,rank = "h11=7",7
+                volume_ranks.add(rank)
+                prefix = f"h11={rank}"
             elif len(members) == 1:
                 prefix, _ = members[0].split("/")
                 rank = int(prefix.split("=")[1])
-                if rank in whole_ranks or rank == 7 and seen_batches:
+                if rank in whole_ranks or rank in volume_ranks:
                     parser.error(f"Overlapping inputs for h11={rank}")
                 whole_ranks.add(rank)
             else:
-                parser.error(f"{path}: expected one rank-level orientifolds.jsonl or rank-seven batches")
+                parser.error(f"{path}: expected one rank-level orientifolds.jsonl or numbered batch ZIP files")
             if rank_filter is not None and rank_filter != rank:
                 parser.error(f"The search selects h11={rank_filter}, but {path} contains h11={rank}")
             archives.append((archive, prefix, batches))

@@ -6,7 +6,7 @@ This repository accompanies **Toric Calabi–Yau orientifolds: constructions, fi
 
 ## Coverage
 
-The catalogue covers favourable polytopes at $h^{1,1}=1$ through $7$ and their fine, regular, star triangulations (FRSTs). For each FRST it records the compatible divisor exchanges (NID) and the nontrivial reflection classes realised by Cox coordinate sign changes (REF). The two polynomial parities have separate records. Rank eight is in progress.
+The catalogue covers favourable polytopes at $h^{1,1}=1$ through $8$ and their fine, regular, star triangulations (FRSTs). For each FRST it records the compatible divisor exchanges (NID) and the nontrivial reflection classes realised by Cox coordinate sign changes (REF). The two polynomial parities have separate records.
 
 | $h^{1,1}$ | Polytopes | FRSTs | Involutions | Eigenfamily records | Download |
 |---:|---:|---:|---:|---:|---|
@@ -17,11 +17,21 @@ The catalogue covers favourable polytopes at $h^{1,1}=1$ through $7$ and their f
 | 5 | 4,897 | 56,714 | 74,471 | 1,709,590 | [ZIP · 90 MB](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/download/h1-h6-20261120/h11-5-four-tables.zip) |
 | 6 | 16,608 | 584,281 | 252,068 | 17,576,040 | [ZIP · 1.05 GB](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/download/h1-h6-20261120/h11-6-four-tables.zip) |
 | 7 | 48,221 | 5,990,333 | 730,422 | 179,981,786 | [68 ZIP volumes · 6.24 GB](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/h7-20261122) |
-| **Total** | **71,195** | **6,637,236** | **1,079,405** | **199,445,956** | |
+| 8 | 120,759 | 61,096,127 | — | 1,834,407,208 | [259 ZIP volumes · 64.14 GB](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/h8-20261201) |
+| **Total** | **191,954** | **67,733,363** | **—** | **2,033,853,164** | |
+
+Rank eight has 1,832,883,810 REF eigenfamilies and 1,523,398 NID eigenfamilies. The generic smoothness verdict is unresolved for 9,060 families within the per-family budget of 10 seconds and 4 GiB.
 
 An involution is counted once on its polytope and can occur on several FRSTs. The smoothness field refers to a general member of the specified eigenfamily. Rank seven contributes 179,709,990 REF and 271,796 NID eigenfamily records. The smoothness field is `null` for 6 REF and 26,023 NID records at this rank.
 
 ## Find a record
+
+The rank-eight reader locates public IDs and filters polytopes by $h^{2,1}$, NID availability and finite Cox action. Open the corresponding volume or original batch ZIP in the page to inspect fixed loci, Euler data, and the linked tables. The single-batch downloader fetches just the required ZIP member and verifies its SHA-256. [Rank-eight reader](https://groupofxg.github.io/toric-cy-orientifold-catalogue/rank-eight.html) · [Single-batch downloader](fetch_h8_batch.py)
+
+```sh
+python fetch_h8_batch.py P8_K11
+python select_families.py 'h8_b*.zip' --kind REF --plane O7 --count
+```
 
 You can start with a physics question even if you do not know a catalogue ID. Select a Hodge number and the O-planes that must occur together, then narrow the results by involution type, parity or generic smoothness. Each match is one polynomial eigenfamily on one triangulation for one involution. Open its ID to inspect the fixed components and their equations, or share the query URL with a colleague.
 
@@ -68,7 +78,7 @@ The original divisor-exchange and coordinate-reflection data are available separ
 
 ## Citation
 
-When citing a record, give its catalogue ID, the release tag (`h1-h6-20261120` for ranks one through six or `h7-20261122` for rank seven), and the accompanying paper.
+When citing a record, give its catalogue ID, the release tag (`h1-h6-20261120`, `h7-20261122` or `h8-20261201`), and the accompanying paper.
 
 ```bibtex
 @misc{Cao:2026oee,

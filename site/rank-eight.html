@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rank-eight catalogue · Toric Calabi–Yau orientifolds</title>
+<link rel="stylesheet" href="catalogue.css">
+<script src="rank-eight-lookup.js" defer></script>
+<main>
+  <p><a href="index.html">Catalogue home</a> · <a href="https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/h8-20261201">Rank-eight downloads</a></p>
+  <h1>Rank eight · h¹,¹ = 8</h1>
+  <p>Look up a public identifier or find polytopes by Hodge number, divisor exchange and finite Cox action.</p>
+  <form id="lookup">
+    <label>Polytope or record ID <input id="id" type="search" placeholder="P8_K11"></label>
+    <label>h²,¹ <input id="h21" type="number" min="0"></label>
+    <label><input id="nid" type="checkbox"> Has NID</label>
+    <label><input id="cox" type="checkbox"> Has finite Cox action</label>
+    <button type="submit">Find polytopes</button>
+  </form>
+  <p id="status" role="status"></p>
+  <section id="results" aria-label="Matching polytopes"></section>
+  <section id="reader" hidden>
+    <h2 id="selected"></h2>
+    <p id="download"></p>
+    <p>Open the downloaded volume or single-batch ZIP to read the record here. The file stays in this browser.</p>
+    <label>Open ZIP <input id="archive" type="file" accept=".zip"></label>
+    <form id="family" hidden>
+      <label>Triangulation <input id="tri" placeholder="T0"></label>
+      <label>Involution <input id="action" placeholder="R1"></label>
+      <label>Polynomial parity <select id="parity"><option value="">Both</option><option>Pplus</option><option>Pminus</option></select></label>
+      <label>Fixed locus <select id="plane"><option value="">All</option><option>O3</option><option>O5</option><option>O7</option><option>O9</option></select></label>
+      <button type="submit">Read families</button>
+    </form>
+    <p id="record-status" role="status"></p>
+    <section id="records" aria-label="The four linked tables"></section>
+  </section>
+</main>
+</html>
