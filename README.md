@@ -24,6 +24,18 @@ Rank eight has 1,832,883,810 REF eigenfamilies and 1,523,398 NID eigenfamilies. 
 
 An involution is counted once on its polytope and can occur on several FRSTs. The smoothness field refers to a general member of the specified eigenfamily. Rank seven contributes 179,709,990 REF and 271,796 NID eigenfamily records. The smoothness field is `null` for 6 REF and 26,023 NID records at this rank.
 
+<!-- NID HIGH START -->
+## Higher-rank divisor exchanges
+
+These ranks cover favourable polytopes with a proper divisor exchange, every compatible FRST and both polynomial parities. Counts of FRSTs include each supporting fan once per polytope. [Search the NID catalogue](https://groupofxg.github.io/toric-cy-orientifold-catalogue/nid.html)
+
+| $h^{1,1}$ | NID-positive polytopes | Supporting FRSTs | Eigenfamilies | Download |
+|---:|---:|---:|---:|---|
+| 9 | 22,675 | 3,886,311 | 7,852,324 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h9-v1) |
+
+Download one polytope with `python fetch_nid.py P<h>_K<n>` using its catalogue ID. Each release includes a compressed TSV mapping external geometry keys to catalogue IDs and recording FRST support. Rank nine lists NID-positive objects. Higher ranks list every admitted exchange candidate.
+<!-- NID HIGH END -->
+
 ## Find a record
 
 The rank-eight reader locates public IDs and filters polytopes by $h^{2,1}$, NID availability and finite Cox action. Open the corresponding volume or original batch ZIP in the page to inspect fixed loci, Euler data, and the linked tables. The single-batch downloader fetches just the required ZIP member and verifies its SHA-256. [Rank-eight reader](https://groupofxg.github.io/toric-cy-orientifold-catalogue/rank-eight.html) · [Single-batch downloader](fetch_h8_batch.py)
