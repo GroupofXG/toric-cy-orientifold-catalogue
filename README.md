@@ -33,6 +33,7 @@ These ranks cover favourable polytopes with a proper divisor exchange, every com
 |---:|---:|---:|---:|---|
 | 9 | 22,675 | 3,886,311 | 7,852,324 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h9-v1) |
 | 10 | 36,368 | 19,599,859 | 39,381,130 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h10-v1) |
+| 11 | 51,526 | 90,828,856 | 182,028,204 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h11-v1) |
 
 Download one polytope with `python fetch_nid.py P<h>_K<n>` using its catalogue ID. Each release includes a compressed TSV mapping external geometry keys to catalogue IDs and recording FRST support. Rank nine lists NID-positive objects. Higher ranks list every admitted exchange candidate.
 <!-- NID HIGH END -->
