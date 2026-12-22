@@ -95,6 +95,23 @@ class SearchTests(unittest.TestCase):
         self.assertIsNone(rows[0]["o3_points"])
         self.assertIsNone(rows[0]["smoothness"])
 
+    def test_all_nid(self):
+        url = "?search=1&scope=nid-all"
+        rows = self.db.search(scope="all", kind="NID")
+        self.assertEqual(len(rows), 24)
+        self.assertEqual(self.db.search(scope="nid-all"), rows)
+        self.assertEqual(self.db.search(query_url=url), rows)
+        self.assertEqual(self.db.search(query_url=url + "&kind=NID"), rows)
+        self.assertEqual(self.db.count(query_url=url + "&rank="), 24)
+        self.assertEqual(self.db.count(query_url=url + "&rank=3"), 1)
+        self.assertEqual(self.db.count(query_url=url + "&rank=12"), 4)
+        self.assertEqual(self.db.count(query_url=url + "&smooth=smooth&o3=1..&d3=12.."), 12)
+        self.assertEqual(self.db.search(query_url=url, offset=7, limit=2), rows[7:9])
+        with self.assertRaises(ValueError):
+            self.db.search(scope="nid-all", kind="REF")
+        with self.assertRaises(ValueError):
+            self.db.count(query_url=url + "&rank=1&kind=REF")
+
     def test_identifiers_and_order(self):
         row = self.db.search(rank=6, offset=1, limit=1)[0]
         self.assertEqual(row["orientifold_id"], "P6_K2_T0_R1_Pplus")
@@ -265,6 +282,30 @@ class RecordTests(unittest.TestCase):
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_nid_only_link(self):
+        with TemporaryDirectory() as tmp:
+            paths = []
+            for h in (3, 12):
+                path = Path(tmp) / f"rank{h}.zip"
+                paths.append(path)
+                if h == 12:
+                    path.write_bytes(self.object_zip(h, 1))
+                else:
+                    with ZipFile(path, "w") as archive:
+                        archive.writestr("h11=3/involutions.jsonl",
+                                         '{"involution_id":"P3_K1_R1","type":"reflection"}\n'
+                                         '{"involution_id":"P3_K1_I1","type":"divisor_exchange"}\n')
+                        archive.writestr("h11=3/orientifolds.jsonl",
+                                         '{"involution_id":"P3_K1_R1"}\n{"involution_id":"P3_K1_I1"}\n')
+            for suffix in ("", "&kind=NID"):
+                url = "?search=1&scope=nid-all" + suffix
+                filters = url_filters(url)
+                ranks = query_ranks(url, filters)
+                self.assertEqual(filters, {"kind": "NID"})
+                self.assertEqual(count_matches(inputs(paths, ranks), filters, True), 2)
+            with self.assertRaises(ValueError):
+                url_filters("?search=1&scope=nid-all&kind=REF")
+
     @staticmethod
     def object_zip(h, n):
         pid = f"P{h}_K{n}"

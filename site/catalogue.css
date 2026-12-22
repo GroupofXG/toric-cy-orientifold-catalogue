@@ -1,4 +1,9 @@
-:root{color-scheme:light;--ink:#182c42;--accent:#005e65;--muted:#556878;--line:#d6dfe5;--paper:#fff;--pale:#f1f5f7;--wash:#edf6f5;--sans:"Segoe UI",Arial,Helvetica,sans-serif;--math:"Cambria Math","Times New Roman","Liberation Serif",serif;--text:"Times New Roman","Liberation Serif",Times,serif}
+/* STIX Two, distributed with the reader under the SIL Open Font License. */
+@font-face{font-family:"STIX Two Text";src:url("./fonts/stix-two-text-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"STIX Two Text";src:url("./fonts/stix-two-text-latin-400-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"STIX Two Text";src:url("./fonts/stix-two-text-latin-600-normal.woff2") format("woff2");font-weight:600 700;font-style:normal;font-display:swap}
+@font-face{font-family:"STIX Two Math";src:url("./fonts/stix-two-math-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+:root{color-scheme:light;--ink:#182c42;--accent:#005e65;--muted:#556878;--line:#d6dfe5;--paper:#fff;--pale:#f1f5f7;--wash:#edf6f5;--sans:"Segoe UI",Arial,Helvetica,sans-serif;--math:"STIX Two Math",math;--text:"STIX Two Text","Times New Roman","Liberation Serif",Times,serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.53 var(--sans)}

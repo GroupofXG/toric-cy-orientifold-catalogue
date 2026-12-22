@@ -94,6 +94,10 @@ def url_filters(url):
             filters[key] = int(text)
         else:
             filters[key] = None if text == "null" else text
+    if params.get("scope") == "nid-all":
+        if filters.get("kind") == "REF":
+            raise ValueError("scope=nid-all selects NID only")
+        filters["kind"] = "NID"
     for key in ("h21", "h11minus", "h21minus"):
         text = params.get(key)
         if text:
@@ -120,6 +124,8 @@ def query_ranks(url, filters):
     params = parse_qs(urlsplit(url).query, keep_blank_values=True)
     if "rank" in filters:
         ranks = (filters.pop("rank"),)
+    elif params.get("scope", [""])[0] == "nid-all":
+        ranks = range(1, 13)
     else:
         scope = params.get("scope", [""])[0]
         if scope not in ("", "nid"):

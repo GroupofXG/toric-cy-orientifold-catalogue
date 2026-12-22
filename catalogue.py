@@ -7,13 +7,15 @@ only. A search fetches just the identifier blocks needed for the requested rows.
 
     db = Catalogue()
     db.count(rank=2, planes=["O3", "O7"])
+    db.count(scope="nid-all", smooth="smooth", o3="1..", d3="12..")
     db.search(scope="nid", smooth="smooth", d3="12..", limit=10, offset=0)
     db.search(query_url="?search=1&rank=3&kind=REF&planes=O7", limit=5)
     db.record("P6_15534_T21_I1_Pminus")
     db.record("P9_K1_TX2_I1_Pplus", geometry=True)
 
-The default scope is 1–8. Use scope="nid" for 9–12, scope="all" for 1–12,
-or supply a single rank. Reflections are available at ranks 1–8 only.
+The default scope is 1–8. Use scope="nid" for 9–12, scope="nid-all" for
+NID at ranks 1–12, scope="all" for all records, or supply a single rank.
+Reflections are available at ranks 1–8 only.
 Filter names and exact ranges match the web search. Use smooth="null" for
 unresolved smoothness. A search link's page number is ignored, so pagination
 always starts at the supplied zero-based offset. Results are summaries with

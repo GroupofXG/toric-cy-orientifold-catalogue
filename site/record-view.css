@@ -13,12 +13,12 @@
 .record-fields dt { color: var(--muted); font-size: .85rem; }
 .record-fields dd { margin: .15rem 0 0; font-size: 1.06rem; font-variant-numeric: tabular-nums; }
 .record-note { color: var(--muted); font-size: .9rem; line-height: 1.55; margin: .5rem 0 .85rem; }
-.record-scroll, .intersection-grid {
+.record-scroll {
   max-width: 100%;
   overflow: auto;
   scrollbar-color: #aabcbe transparent;
 }
-.record-scroll:focus-visible, .intersection-grid:focus-visible { outline: 2px solid var(--accent, #005e65); outline-offset: 2px; }
+.record-scroll:focus-visible { outline: 2px solid var(--accent, #005e65); outline-offset: 2px; }
 .record-scroll table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .record-scroll thead { background: #f0f4f6; }
 #result .record-scroll th {
@@ -29,7 +29,7 @@
   white-space: nowrap;
 }
 .record-scroll td, .record-math, .record-expression, .math-list, .intersection-block h4 i {
-  font-family: var(--math, "Cambria Math", "Times New Roman", serif);
+  font-family: var(--text);
   font-size: 1.08rem;
   font-weight: 400;
   letter-spacing: normal;
@@ -54,64 +54,84 @@
 .record-equations .record-scroll { max-height: 24rem; }
 .record-equations thead th { position: sticky; top: 0; background: #f0f4f6; z-index: 1; }
 .record-math { display: inline-block; white-space: nowrap; line-height: 1.25; }
-.record-math i { font-style: italic; }
-.record-math sub, .record-math sup {
-  position: static;
-  font: inherit;
-  font-size: .73em;
-  line-height: 0;
-  vertical-align: -.25em;
+#result math {
+  font-family:var(--math);
+  font-size:1.08rem;
+  font-weight:400;
+  font-style:normal;
+  letter-spacing:normal;
+  font-synthesis:none;
+  white-space:nowrap;
 }
-.record-math sup { vertical-align: .5em; }
-.record-scripts {
-  display: inline-grid;
-  vertical-align: middle;
-  grid-template-rows: repeat(2, .7em);
-  margin-inline: .06em .12em;
-  text-align: left;
-}
-.record-scripts sub, .record-scripts sup { grid-column: 1; line-height: .93; }
-.record-scripts sub { grid-row: 2; }
-.record-scripts sup { grid-row: 1; padding-inline-start: .09em; }
-.record-fraction {
-  display: inline-grid;
-  grid-template-rows: auto auto;
-  vertical-align: middle;
-  text-align: center;
-  font-size: .84em;
-  line-height: 1;
-  padding: .08rem .06rem;
-}
-.record-fraction > span:first-child { padding: 0 .11em .06em; border-bottom: 1px solid; }
-.record-fraction > span:last-child { padding: .06em .11em 0; }
-.record-slash { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+#result .record-hodge math { font-size:1.18rem; }
+#result .record-hodge td { font-variant-numeric:tabular-nums; padding-block:.5rem; }
 .math-list { display: flex; align-items: baseline; flex-wrap: wrap; gap: .45rem 1.2rem; margin: .65rem 0 1rem; }
 .record-sr { gap: .45rem 1rem; }
-.intersection-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem 1rem; margin-top: 1.15rem; }
-.intersection-tools .record-note { margin: 0; }
-.intersection-tools select { font: 400 .9rem/1.35 var(--sans, system-ui, sans-serif); min-height: 2.2rem; }
-.intersection-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1.5rem; }
-.intersection-block h4 i { font-size: 1.1em; }
-.intersection-count { margin-left: .6rem; font-size: .85rem; font-weight: 400; color: var(--muted); }
-.intersection-grid:not([hidden]) {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.6rem), 1fr));
-  border-top: 1px solid var(--line);
-  max-height: 20.6rem;
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.intersection-tools, .intersection-pages {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.5rem;
+  margin-top:1rem;
 }
-.intersection-grid li { display: flex; align-items: center; min-width: 0; min-height: 2.55rem; padding: .2rem .4rem; border-bottom: 1px solid var(--line); }
-.intersection-grid li > .record-math { white-space: normal; }
+.intersection-tools .record-note { margin:0 auto 0 0; }
+.intersection-tools select, .intersection-tools button, .intersection-pages button {
+  font:500 .9rem/1.35 var(--sans);
+  min-height:2.12rem;
+  padding:.25rem .5rem;
+  background:var(--paper);
+  border:1px solid #b2c4cc;
+  color:var(--accent);
+}
+.intersection-tools button:hover,.intersection-pages button:enabled:hover {background:var(--wash)}
+.intersection-pages button:disabled {cursor:default;opacity:.5}
+.intersection-tools button{min-width:6rem}
+.intersection-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem 1.6rem}
+.intersection-block{min-width:0}
+.intersection-block h4 i{font-size:1.14rem}
+.intersection-count{margin-left:.6rem;font-size:.86rem;font-weight:400;color:var(--muted)}
+.intersection-key{
+  display:flex;
+  gap:.7em;
+  align-items:center;
+  font:1.04rem/1.5 var(--text);
+  font-style:italic;
+  background:var(--pale);
+  padding:.3rem .75rem;
+}
+.intersection-key span,.intersection-op{color:var(--muted);font:1rem var(--math)}
+.intersection-grid:not([hidden]){
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  list-style:none;
+  border-top:1px solid var(--line);
+  margin:0;
+  padding:0;
+}
+.intersection-grid li {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:.32rem .75rem;
+  border-bottom:1px solid var(--line);
+  font:1.04rem/1.25 var(--text);
+  font-variant-numeric:tabular-nums;
+  min-height:2.15rem;
+  white-space:nowrap;
+}
+.intersection-grid li:nth-child(even){border-left:1px solid var(--line)}
+.intersection-value{min-width:2.7em;text-align:right}
+.intersection-index{min-width:5.45em}
+.full-formulas .intersection-grid li{flex-wrap:wrap;justify-content:flex-start;gap:.4rem;min-height:2.6rem}
+.full-formulas .intersection-value{min-width:0;text-align:left}
+.intersection-pages{justify-content:space-between;margin:.55rem 0 0;font-size:.87rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.intersection-pages button{font-size:.85rem;padding:.15rem .5rem;min-height:1.85rem}
+.intersection-pages button:disabled{color:var(--muted)}
 .sector { margin: .8rem 0 1.5rem; }
 .sector[data-selected] { scroll-margin-top: 1rem; }
 #result .sector > h4:first-child { font: 600 1.2rem/1.3 var(--sans, system-ui, sans-serif); }
-@media (max-width: 53rem) {
+@media (max-width: 59rem) {
   .intersection-pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .intersection-grid:not([hidden]) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); }
-  .intersection-grid li { padding-inline: .12rem; }
-  .intersection-grid .record-math { font-size: 1rem; }
 }
 @media (max-width: 42rem) {
   .sector { padding-inline: .6rem; }
@@ -128,16 +148,19 @@
   .record-rays :is(th,td):first-child, .record-equations thead th { position: static; }
   .record-rays td, .record-rays .record-math { font-size: .85rem; }
 }
-.intersection-pair[data-expanded] .intersection-grid:not([hidden]) { max-height: none; }
-.intersection-tools button {
-  font: 500 .9rem/1.35 var(--sans, system-ui, sans-serif);
-  min-height: 2.2rem;
-  padding: .3rem .7rem;
-  background: var(--paper, white);
-  border: 1px solid var(--line);
-  color: var(--accent, #005e65);
+@media (max-width: 31rem) {
+  .intersection-grid li {padding:.3rem .4rem;font-size:.97rem}
+  .intersection-index {min-width:0}
+  .intersection-value {min-width:1.6em}
+  .full-formulas .intersection-grid:not([hidden]){grid-template-columns:1fr}
+  .full-formulas .intersection-grid li:nth-child(even){border-left:0}
 }
-.intersection-tools button:hover { background: #ecf5f5; }
+@media (max-width: 25rem) {
+  .intersection-grid:not([hidden]){grid-template-columns:1fr}
+  .intersection-grid li:nth-child(even){border-left:0}
+  .intersection-grid li{justify-content:flex-start;gap:.8rem}
+  .intersection-index{min-width:6.1em}
+}
 @media screen and (max-width: 43rem) {
   .record-loci thead { position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px; }
   .record-loci, .record-loci tbody { display: block; }

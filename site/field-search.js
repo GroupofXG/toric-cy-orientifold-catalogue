@@ -78,21 +78,26 @@
     return {filters, page};
   }
 
-  let high=false;
+  const ranges = {
+    lower: {ranks:[1,2,3,4,5,6,7,8], label:"1–8", scope:"",
+      note:"All favourable polytopes and all FRSTs. Includes divisor exchanges (NID) and nontrivial coordinate sign classes (REF), each with both polynomial signs."},
+    higher: {ranks:[9,10,11,12], label:"9–12", scope:"nid",
+      note:"All proper divisor exchanges (NIDs) on favourable polytopes at ranks 9–12, every supporting FRST and both polynomial signs."},
+    exchanges: {ranks:Array.from({length:12},(_,i)=>i+1), label:"1–12", scope:"nid-all",
+      note:"All proper divisor exchanges (NIDs) across ranks 1–12. Each supporting FRST and polynomial sign contributes one record."}
+  };
+  let range=ranges.lower;
   const rankSelect = form.elements.namedItem("rank"), kind = form.elements.namedItem("kind");
-  const scope = () => high ? [9,10,11,12] : [1,2,3,4,5,6,7,8];
-  function setScope(upper) {
-    high = upper;
-    document.getElementById("lower").setAttribute("aria-pressed",String(!upper));
-    document.getElementById("higher").setAttribute("aria-pressed",String(upper));
-    document.getElementById("lower-example").hidden=upper;
-    document.getElementById("higher-example").hidden=!upper;
-    document.getElementById("scope-note").textContent=upper
-      ? "All proper divisor exchanges (NIDs) on favourable polytopes and every FRST supporting each exchange. Both polynomial signs are included. Reflections are outside this range."
-      : "All favourable polytopes and all FRSTs. Includes divisor exchanges (NID) and nontrivial coordinate sign classes (REF), each with both polynomial signs.";
-    rankSelect.replaceChildren(new Option(upper?"All (9–12)":"All (1–8)",""),...scope().map(r=>new Option(r,r)));
-    kind.disabled=upper;
-    if(upper)kind.value="NID";
+  function setScope(selected) {
+    range=selected;
+    for (const [id,option] of Object.entries(ranges)){
+      document.getElementById(id).setAttribute("aria-pressed",String(range===option));
+      document.getElementById(id+"-example").hidden=range!==option;
+    }
+    document.getElementById("scope-note").textContent=range.note;
+    rankSelect.replaceChildren(new Option("All ("+range.label+")",""),...range.ranks.map(r=>new Option(r,r)));
+    kind.disabled=!!range.scope;
+    if(kind.disabled)kind.value="NID";
   }
   function fromForm() {
     const params = new URLSearchParams({search: "1"});
@@ -100,7 +105,7 @@
       const value = form.elements.namedItem(key).value.trim();
       if (value) params.set(key, value);
     }
-    if(high)params.set("scope","nid");
+    if(range.scope)params.set("scope",range.scope);
     const planes = new FormData(form).getAll("plane");
     if (planes.length) params.set("planes", planes.join(","));
     return params;
@@ -108,7 +113,7 @@
 
   function fillForm(filters) {
     for (const key of named) form.elements.namedItem(key).value = filters[key] || "";
-    if(high)kind.value="NID";
+    if(kind.disabled)kind.value="NID";
     for (const box of form.querySelectorAll("input[name=plane]")) box.checked = filters.planes.includes(box.value);
     if (Array.from(advanced.querySelectorAll("[name]")).some(el => filters[el.name])) advanced.open = true;
   }
@@ -275,7 +280,10 @@
       const c = data.col, tr = body.insertRow(), a = node("a",id.split("_")[1],"family-id");
       const [,,tri,act]=id.split("_");
       a.title=id; a.setAttribute("aria-label","Open "+id);
-      const action=node("span",row[c.kind]+" "); action.append(node("span",act,"action-suffix"));
+      const action=node("span",row[c.kind]+" ");
+      action.append(node("span","#"+act.slice(1),"action-suffix"));
+      action.title=row[c.kind]==="NID" ? act+" is the exchange identifier on "+id.split("_").slice(0,2).join("_")+"."
+        : act+" is the reflection class ("+[0,1,2,3].map(i=>(Number(act.slice(1))>>i)&1).join(", ")+") in N/2N.";
       const parity=row[c.poly_parity]===1?"+1":"−1";
       a.href = url; a.dataset.searchRecord = "";
       const planes = planesText(row[c.fixed_state], row[c.planes]);
@@ -411,12 +419,33 @@
     exportUrl = null; idExportUrl = null;
   }
 
+  function byRank(matches,numbers) {
+    const totals=new Map(numbers.map(n=>[n,0]));
+    for(const {row,data} of matches) totals.set(data.rank,totals.get(data.rank)+row[data.col.count]);
+    const box=node("details",undefined,"rank-breakdown");
+    box.append(node("summary","Counts by Hodge number"));
+    const cells=node("div");
+    cells.classList.toggle("all-ranks",numbers.length===12);
+    for(const [rank,n] of totals) {
+      const url=pageURL(1);
+      url.searchParams.set("rank",rank);
+      const item=node(n?"a":"span");
+      if(n)item.href=url;
+      const caption=node("strong","h");caption.append(node("sup","1,1")," = "+rank);
+      item.append(caption,node("span",label.format(n)));
+      cells.append(item);
+    }
+    box.append(cells);
+    return box;
+  }
+
   async function run(scroll = false) {
     const seq = ++request, params = new URLSearchParams(location.search);
     output.replaceChildren();
     revokeExports(); tell("");
-    const upper=params.has("rank")?Number(params.get("rank"))>=9:params.get("scope")==="nid" || Number(params.get("h"))>=9;
-    setScope(upper);
+    const requested=params.get("scope");
+    const upper=params.has("rank")?Number(params.get("rank"))>=9:requested==="nid" || Number(params.get("h"))>=9;
+    setScope(requested==="nid-all"?ranges.exchanges:upper?ranges.higher:ranges.lower);
     if (!params.has("search")) {
       try {const {filters}=readQuery(params); if(!filters.rank && params.has("h"))filters.rank=params.get("h");fillForm(filters);}
       catch { fillForm({planes:[]}); }
@@ -425,9 +454,10 @@
     try {
       const {filters, page} = readQuery(params);
       fillForm(filters);
-      if (high && filters.kind==="REF") throw Error("REF is available only at ranks 1–8.");
-      const numbers = filters.rank ? [Number(filters.rank)] : scope();
-      tell("Loading property index for " + (filters.rank ? "h¹,¹ = " + filters.rank : high ? "ranks 9–12" : "ranks 1–8") + "…");
+      if (range.scope && filters.kind==="REF") throw Error("Choose the 1–8 NID & REF range for reflection searches.");
+      if (range.scope) filters.kind="NID";
+      const numbers = filters.rank ? [Number(filters.rank)] : range.ranks;
+      tell("Loading property index for " + (filters.rank ? "h¹,¹ = " + filters.rank : "ranks "+range.label) + "…");
       const ranks = await Promise.all(numbers.map(getRank));
       if (seq !== request) return;
       const {matches, count} = selectGroups(ranks, filters);
@@ -436,6 +466,7 @@
       const title = node("h3",label.format(count) + (count === 1 ? " matching eigenfamily" : " matching eigenfamilies"));
       title.id = "match-count";
       output.append(title);
+      if(numbers.length>1 && count)output.append(byRank(matches,numbers));
       if (scroll) output.scrollIntoView({block:"start"});
       if (!count) { tell("No eigenfamily satisfies all selected properties."); return; }
       const begin = (selected - 1) * pageSize, end = Math.min(count, begin + pageSize);
@@ -444,7 +475,11 @@
       if (seq !== request) return;
       const info = node("p", "Showing " + label.format(begin+1) + "–" + label.format(end) + ". ", "search-info");
       const link = node("a", "Link to this search"); link.href = pageURL(selected); info.append(link);
-      const help=node("p","Select the polytope number to open that family. γ is the polynomial sign.","field-help");
+      const meanings=[];
+      if(filters.kind!=="NID")meanings.push("REF numbers encode lattice classes.");
+      if(filters.kind!=="REF")meanings.push("NID numbers identify exchanges on that polytope.");
+      const help=node("p","Select a polytope number to open a family. "+meanings.join(" ")+" γ is the polynomial sign.","field-help");
+      const key=node("a","Action labels");key.href="./guide.html#actions";help.append(" ",key);
       output.append(info,help,makeTable(rows),pageTools(selected,pages),fullExport(matches,count,numbers));
       tell("");
     } catch (e) { if (seq === request) tell(e.message, true); }
@@ -462,23 +497,25 @@
     const url = new URL("./",document.baseURI); url.search = params;
     navigate(url);
   });
-  form.addEventListener("reset", () => {
-    history.pushState(null,"",new URL(high?"./?scope=nid":"./",document.baseURI));
-    queueMicrotask(()=>setScope(high));
+  form.addEventListener("reset", event => {
+    event.preventDefault();
+    history.pushState(null,"",new URL(range.scope?"./?scope="+range.scope:"./",document.baseURI));
+    setScope(range);
+    fillForm({planes:[]});
     request++; output.replaceChildren(); tell(""); advanced.open = false;
     revokeExports();
   });
-  for (const [id,upper] of [["lower",false],["higher",true]]) {
+  for (const [id,option] of Object.entries(ranges)) {
     document.getElementById(id).addEventListener("click",()=>{
-      if(high===upper)return;
+      if(range===option)return;
       const rank=document.getElementById("rank");
-      if(rank.options.length){rank.value=String(upper?9:1);rank.dispatchEvent(new Event("change"));}
+      if(rank.options.length){rank.value=String(option.ranks[0]);rank.dispatchEvent(new Event("change"));}
       const before=fromForm();before.delete("rank");before.delete("kind");before.delete("scope");
-      if(upper)before.set("scope","nid");
+      if(option.scope)before.set("scope",option.scope);
       before.delete("search");
       const url=new URL("./",document.baseURI);url.search=before;
       history.pushState(null,"",url);revokeExports();request++;output.replaceChildren();tell("");
-      setScope(upper);try{fillForm(readQuery(before).filters);}catch(e){tell(e.message,true);}
+      setScope(option);try{fillForm(readQuery(before).filters);}catch(e){tell(e.message,true);}
     });
   }
   window.addEventListener("popstate", () => run());

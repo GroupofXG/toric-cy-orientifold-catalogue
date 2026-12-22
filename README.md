@@ -60,7 +60,7 @@ if rows:
 
 | Argument | Selection |
 |---|---|
-| `scope="nid"` | All divisor exchanges at ranks 9–12. The default range is 1–8. Use `scope="all", kind="NID"` for exchanges across 1–12. |
+| `scope="nid"` | All divisor exchanges at ranks 9–12. The default range is 1–8. Use `scope="nid-all"` or `scope="all", kind="NID"` for exchanges across 1–12. |
 | `rank=12` | Only rank 12. With a specific rank, the client infers the relevant range. |
 | `planes=["O3", "O7"]` | Both plane types occur in one family. |
 | `euler=48`, `o3="1..5"`, `d3="49/4"` | Whole fixed-set Euler number, total O3 points, and local-stack D3 tadpole. Numeric bounds are inclusive. |
@@ -73,7 +73,7 @@ This [example search](https://groupofxg.github.io/toric-cy-orientifold-catalogue
 
 ## Find a record
 
-The [catalogue](https://groupofxg.github.io/toric-cy-orientifold-catalogue/) has two search ranges. Choose [NID and REF, ranks 1–8](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1) or [NID, ranks 9–12](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?scope=nid&search=1). Each result is one triangulation, action and polynomial sign. Click the polytope number to open that family. Use **Copy ID** for the identifier in the published tables. The prefix K is significant.
+The [catalogue](https://groupofxg.github.io/toric-cy-orientifold-catalogue/) offers three searches. Choose [NID and REF, ranks 1–8](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1), [NID, ranks 9–12](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?scope=nid&search=1) or [All NIDs, ranks 1–12](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1&scope=nid-all). Each result is one triangulation, action and polynomial sign. Click the polytope number to open that family. Use **Copy ID** for the identifier in the published tables. The prefix K is significant. The [Action column](https://groupofxg.github.io/toric-cy-orientifold-catalogue/guide.html#actions) displays the encoded lattice class for a reflection and the polytope’s exchange identifier for an NID.
 
 At ranks 9–12 the browser can read the fixed loci, polynomials, Hodge splitting and Euler data for any family directly from GitHub. For ranks 8–12 it includes the geometry of TX1 on every polytope. Other rank-eight FRSTs and additional high-rank intersection tables can be opened with **Read online**. That button requests the relevant part of a release through the selected third-party relay and verifies its SHA-256. You can instead open a local ZIP in the browser, or use the direct GitHub downloaders [fetch_h8_batch.py](fetch_h8_batch.py) and [fetch_nid.py](fetch_nid.py).
 
@@ -83,6 +83,8 @@ python select_families.py P8_K11.zip --kind REF --plane O7 --count
 ```
 
 ### Example searches
+
+* [All 1,063,774,342 NID eigenfamilies across ranks 1–12](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1&scope=nid-all). Open **Counts by Hodge number** to inspect or select a single rank.
 
 * [Smooth NID families with O3 points and a local D3 tadpole of at least 12 across ranks 9–12](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1&scope=nid&smooth=smooth&o3=1..&d3=12..).
 

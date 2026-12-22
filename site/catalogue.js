@@ -146,7 +146,7 @@
   }
   function actionTitle(id){
     const local=id.split("_").pop();
-    return (local.startsWith("I")?"Divisor exchange ":"Reflection ")+local;
+    return (local.startsWith("I")?"Divisor exchange #":"Reflection class #")+local.slice(1);
   }
   function heading(p,poly){
     const h=el("h2","Polytope "+p+" · ");

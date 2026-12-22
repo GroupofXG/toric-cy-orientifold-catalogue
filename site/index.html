@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Search Calabi–Yau orientifold eigenfamilies by Hodge numbers, fixed loci and O-plane charges. Inspect triangulations, intersection numbers and involutions.">
   <title>Toric Calabi–Yau orientifold catalogue</title>
-  <link href="./catalogue.css?v=12" rel="stylesheet">
-  <link href="./field-search.css?v=12" rel="stylesheet">
-  <link href="./record-view.css?v=12" rel="stylesheet">
+  <link href="./catalogue.css?v=13" rel="stylesheet">
+  <link href="./field-search.css?v=13" rel="stylesheet">
+  <link href="./record-view.css?v=13" rel="stylesheet">
   <script defer src="./zip-catalogue.js"></script>
   <script defer src="./rank-seven.js"></script>
-  <script defer src="./archive-reader.js?v=12"></script>
-  <script defer src="./reader-data.js?v=12"></script>
-  <script defer src="./record-view.js?v=12"></script>
-  <script defer src="./catalogue.js?v=12"></script>
-  <script defer src="./field-search.js?v=12"></script>
+  <script defer src="./archive-reader.js?v=13"></script>
+  <script defer src="./reader-data.js?v=13"></script>
+  <script defer src="./record-view.js?v=13"></script>
+  <script defer src="./catalogue.js?v=13"></script>
+  <script defer src="./field-search.js?v=13"></script>
 </head>
 <body>
 <header><div class="wrap mast">
@@ -44,6 +44,7 @@
     <div class="ranges" role="group" aria-label="Catalogue coverage">
       <button id="lower" type="button" aria-pressed="true"><i>h</i><sup>1,1</sup> = 1–8 <span>NID &amp; REF</span></button>
       <button id="higher" type="button" aria-pressed="false"><i>h</i><sup>1,1</sup> = 9–12 <span>NID only</span></button>
+      <button id="exchanges" type="button" aria-pressed="false"><i>h</i><sup>1,1</sup> = 1–12 <span>All NIDs</span></button>
     </div>
     <p id="scope-note"></p>
     <form id="family-search">
@@ -83,6 +84,7 @@
 
     <p class="field-example" id="lower-example">Examples <a href="?search=1&amp;rank=2&amp;planes=O3,O7">O3 and O7 together</a> <a href="?search=1&amp;rank=3&amp;kind=REF&amp;planes=O7&amp;smooth=smooth&amp;euler=48">Smooth REF with χ(Fix) = 48</a> <a href="?search=1&amp;rank=8&amp;kind=NID">Rank-eight NID</a></p>
     <p class="field-example" id="higher-example" hidden>Examples <a href="?search=1&amp;scope=nid&amp;smooth=smooth&amp;o3=1..&amp;d3=12..">Smooth with O3 points and D3 ≥ 12 at ranks 9–12</a> <a href="?search=1&amp;rank=9&amp;planes=O3,O7">O3 and O7 at rank nine</a> <a href="?search=1&amp;rank=12&amp;smooth=smooth&amp;d3=12..">Smooth rank-twelve families with ≥ 12 D3 units</a></p>
+    <p class="field-example" id="exchanges-example" hidden>Examples <a href="?search=1&amp;scope=nid-all">Every NID family</a> <a href="?search=1&amp;scope=nid-all&amp;smooth=smooth&amp;o3=1..&amp;d3=12..">Smooth with O3 points and D3 ≥ 12</a> <a href="?search=1&amp;scope=nid-all&amp;h11minus=1">One odd Kähler modulus</a></p>
     <p id="search-status" role="status" aria-live="polite"></p>
     <div id="search-results"></div>
   </section>

@@ -15,15 +15,26 @@ window.catalogueRecords = (() => {
   const exact = v => v == null ? "Unavailable" : String(v).replace(/^-/, "−");
   const tuple = v => v == null ? "Unavailable" : "(" + v.map(exact).join(", ") + ")";
   const math = (...values) => make("span", group(...values), "record-math");
-  function indexed(letter, index, power) {
-    const symbol = math(make("i", letter));
-    if (index != null && power != null) {
-      symbol.append(make("span", group(make("sub", index), make("sup", power)), "record-scripts"));
-    } else if (index != null) symbol.append(make("sub", index));
-    else if (power != null) symbol.append(make("sup", power));
-    return symbol;
+  // Native MathML positions scripts using the font's OpenType MATH tables.
+  function m(tag,...children) {
+    const n=document.createElementNS("http://www.w3.org/1998/Math/MathML",tag);
+    n.append(...children);
+    return n;
   }
-  const hodgeSymbol = (letter, p, q) => indexed(letter, null, p + "," + q);
+  const formula=(...parts)=>m("math",m("mrow",...parts));
+  const token=v=>m(typeof v==="string" && /^[a-z]$/i.test(v)?"mi":"mn",String(v));
+  function symbol(letter,index,power) {
+    const base=m("mi",letter);
+    if(index!=null && power!=null)return m("msubsup",base,token(index),token(power));
+    if(index!=null)return m("msub",base,token(index));
+    if(power!=null)return m("msup",base,token(power));
+    return base;
+  }
+  const indexed=(letter,index,power)=>formula(symbol(letter,index,power));
+  function hodgeSymbol(letter,p,q) {
+    const base=m("msup",m("mi",letter),m("mrow",m("mn",String(p)),m("mo",","),m("mn",String(q))));
+    return letter==="H"?formula(base,m("mo","("),m("mi","X"),m("mo",")")):formula(base);
+  }
   function named(value) {
     const name = String(value);
     const short = /^([cf])(\d+)$/.exec(name);
@@ -39,17 +50,15 @@ window.catalogueRecords = (() => {
   function rational(value) {
     const f = /^(-?)(\d+)\/(\d+)$/.exec(String(value));
     if (!f) return named(value);
-    const fraction = make("span", null, "record-fraction");
-    fraction.title = exact(value);
-    fraction.append(make("span", f[2]), make("span", "/", "record-slash"), make("span", f[3]));
-    return math(f[1] ? "−" : "", fraction);
+    const frac=m("mfrac",m("mn",f[2]),m("mn",f[3]));
+    return f[1]?formula(m("mo","−"),frac):formula(frac);
   }
   function product(powers, letter) {
-    const out = math();
+    const terms=[];
     powers.forEach((p, i) => {
-      if (p) out.append(indexed(letter, i, p === 1 ? null : exact(p)));
+      if(p)terms.push(symbol(letter,i,p===1?null:exact(p)));
     });
-    return out.childElementCount ? out : "1";
+    return terms.length?formula(...terms):"1";
   }
   function terms(entries) {
     const out = make("span", null, "record-expression");
@@ -135,65 +144,110 @@ window.catalogueRecords = (() => {
       (finite.length ? "Generator exponents are given modulo the indicated orders." : "The finite Cox group is trivial."), "record-note"));
     return panel;
   }
-  function intersections(title, space, entries) {
-    const panel = make("div", null, "intersection-block");
-    const count = make("span", null, "intersection-count");
-    count.setAttribute("aria-live", "polite");
-    heading(panel, group(title, make("i", space), count));
-    const grid = make("ul", null, "intersection-grid");
-    grid.tabIndex = 0;
-    grid.setAttribute("aria-label", title + space);
-    const empty = make("p", null, "record-note");
-    panel.append(grid, empty);
-    function render(basis) {
-      const selected = basis === "" ? entries : entries?.filter(([ix]) => ix.includes(Number(basis)));
-      const cells = document.createDocumentFragment();
-      for (const [indices, value] of selected || []) {
-        const powers = Array(Math.max(...indices) + 1).fill(0);
-        for (const i of indices) powers[i]++;
-        const cell = make("li");
-        cell.append(math("∫", make("sub", make("i", space)), " ", product(powers, "J"), " = ", rational(value)));
+  function integral(space,indices) {
+    const terms=[m("msub",m("mo","∫"),m("mi",space))];
+    const powers=new Map();
+    for(const index of indices)powers.set(index,(powers.get(index)||0)+1);
+    for(const [index,n] of powers)terms.push(symbol("J",index,n>1?n:null));
+    return formula(...terms);
+  }
+  function intersections(title,space,entries) {
+    const panel=make("div",null,"intersection-block");
+    const count=make("span",null,"intersection-count");
+    heading(panel,group(title,make("i",space),count));
+    const labels=space==="X"?["i","j","k"]:["i","j","k","l"];
+    const key=make("div",group("(",labels.join(", "),")",make("span","↦"),integral(space,labels)),"intersection-key");
+    const grid=make("ul",null,"intersection-grid"), empty=make("p",null,"record-note");
+    grid.setAttribute("aria-label",title+space);
+    const pager=make("div",null,"intersection-pages");
+    const prev=make("button","Previous"),next=make("button","Next"),position=make("span");
+    for(const b of [prev,next]){
+      b.type="button";
+      b.setAttribute("aria-label",b.textContent+" entries on "+space);
+    }
+    position.setAttribute("aria-live","polite");
+    pager.append(prev,position,next);
+    panel.append(key,grid,empty,pager);
+    let start=0,selected=entries,full=false,expanded=false,previousBasis="";
+    const size=8;
+    function show(){
+      const n=selected?.length||0;
+      count.textContent=entries==null?"":n===entries.length?n+(n===1?" entry":" entries"):n+" of "+entries.length;
+      empty.hidden=n>0;
+      empty.textContent=entries==null?"Unavailable.":"No nonzero entries.";
+      key.hidden=!n || full;grid.hidden=!n;
+      pager.hidden=n<=size || expanded;
+      prev.disabled=start===0; next.disabled=start+size>=n;
+      position.textContent=(start+1)+"–"+Math.min(start+size,n)+" of "+n;
+      const cells=document.createDocumentFragment();
+      const rows=expanded?selected:selected?.slice(start,start+size);
+      for(const [indices,value] of rows||[]){
+        const cell=make("li");
+        const lhs=full?integral(space,indices):make("span",tuple(indices),"intersection-index");
+        if(!full) cell.title="Integral on "+space+" of "+indices.map(i=>"J"+i).join(" · ")+" = "+exact(value);
+        cell.append(lhs,make("span",full?"=":"↦","intersection-op"),make("span",full?rational(value):exact(value),"intersection-value"));
         cells.append(cell);
       }
       grid.replaceChildren(cells);
-      grid.scrollTop = 0;
-      grid.hidden = !selected?.length;
-      count.textContent = entries == null ? "" :
-        (basis === "" ? entries.length + (entries.length === 1 ? " entry" : " entries") : selected.length + " of " + entries.length);
-      empty.hidden = !!selected?.length;
-      empty.textContent = entries == null ? "Unavailable." : "No nonzero entries.";
     }
-    render("");
-    return {panel, render};
+    prev.onclick=()=>{start-=size;show();};
+    next.onclick=()=>{start+=size;show();};
+    function render(basis,formulas,all) {
+      const matching=basis===""?entries:entries?.filter(([ix])=>ix.includes(Number(basis)));
+      if(previousBasis!==basis)start=0;
+      previousBasis=basis;
+      selected=matching;full=formulas;expanded=all;
+      show();
+    }
+    return {panel,render};
+  }
+  // Print the entire filtered tensor, then restore the reader's two page positions.
+  for(const name of ["beforeprint","afterprint"]){
+    window.addEventListener(name,()=>{
+      for(const pair of document.querySelectorAll("#result .intersection-pair"))pair.dispatchEvent(new Event(name));
+    });
   }
   function triangulation(r) {
-    const panel = make("div", null, "record-panel");
-    const two = make("div", null, "intersection-pair");
-    const triple = intersections("Triple intersections on ", "X", r.triple_intersections);
-    const quad = intersections("Quadruple intersections on ", "A", r.ambient_intersections);
-    two.append(triple.panel, quad.panel);
-    const tools = make("div", null, "intersection-tools");
-    tools.append(make("p", "Nonzero entries in the divisor basis J. Symmetric permutations appear once.", "record-note"));
-    if (r.divisor_basis?.length > 1) {
-      const choice = make("select");
-      choice.add(new Option("All products", ""));
-      r.divisor_basis.forEach((_, i) => choice.add(new Option("Products containing J" + i, i)));
-      choice.addEventListener("change", () => { triple.render(choice.value); quad.render(choice.value); });
-      choice.setAttribute("aria-label", "Filter both intersection tensors by divisor");
+    const panel=make("div",null,"record-panel"),two=make("div",null,"intersection-pair");
+    const triple=intersections("Triple intersections on ","X",r.triple_intersections);
+    const quad=intersections("Quadruple intersections on ","A",r.ambient_intersections);
+    two.append(triple.panel,quad.panel);
+    const tools=make("div",null,"intersection-tools");
+    tools.append(make("p","Nonzero products in the J basis. Each symmetric entry appears once.","record-note"));
+    const choice=make("select");
+    choice.add(new Option("All products",""));
+    if(r.divisor_basis?.length>1){
+      r.divisor_basis.forEach((_,i)=>choice.add(new Option("Containing J"+i,i)));
+      choice.setAttribute("aria-label","Filter both intersection tensors by divisor");
       tools.append(choice);
     }
-    if (Math.max(r.triple_intersections?.length || 0, r.ambient_intersections?.length || 0) > 8) {
-      const expand = make("button", "Expand tables");
-      expand.type = "button";
-      expand.setAttribute("aria-expanded", "false");
-      expand.addEventListener("click", () => {
-        const active = two.toggleAttribute("data-expanded");
-        expand.textContent = active ? "Compact tables" : "Expand tables";
-        expand.setAttribute("aria-expanded", String(active));
-      });
-      tools.append(expand);
+    const notation=make("select");
+    notation.setAttribute("aria-label","Intersection notation");
+    notation.add(new Option("Indices","indices"));
+    notation.add(new Option("Full formulas","full"));
+    tools.append(notation);
+    const expand=make("button","Show all");
+    expand.type="button";
+    expand.setAttribute("aria-expanded","false");
+    expand.setAttribute("aria-label","Show all matching intersection numbers");
+    if(Math.max(r.triple_intersections?.length||0,r.ambient_intersections?.length||0)>8)tools.append(expand);
+    let all=false;
+    function render(printing=false){
+      const full=notation.value==="full";
+      two.classList.toggle("full-formulas",full);
+      for(const section of [triple,quad])section.render(choice.value,full,all||printing);
     }
-    panel.append(tools, two);
+    expand.onclick=()=>{
+      all=!all;expand.textContent=all?"Show fewer":"Show all";
+      expand.setAttribute("aria-expanded",String(all));
+      expand.setAttribute("aria-label",all?"Paginate intersection numbers":"Show all matching intersection numbers");
+      render();
+    };
+    notation.onchange=choice.onchange=()=>render();
+    two.addEventListener("beforeprint",()=>render(true));
+    two.addEventListener("afterprint",()=>render());
+    render();
+    panel.append(tools,two);
     heading(panel, "Divisors");
     const basis = make("div", null, "math-list");
     for (const [i,v] of (r.divisor_basis || []).entries()) {
