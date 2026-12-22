@@ -131,20 +131,139 @@
     const base=new URL("h"+rank.value+"/p"+p+"/",dataRoot);
     return {key,base,record:await json(new URL("index.json",base),full)};
   }
-  function fixedRows(rows) {
-    if (rows == null) return el("p","Fixed-locus data unavailable.");
-    if (!rows.length) return el("p","Empty fixed set.");
-    const frame=el("div",null,"scroll"), table=el("table"), head=table.createTHead().insertRow();
-    for (const title of ["Locus","O-plane","Zero coordinates","Equations","Euler","Point count"]) head.append(el("th",title));
-    const body=table.createTBody();
-    for (const row of rows) {
-      const tr=body.insertRow();
-      const values=[row.label,row.type,row.zero_coordinates?.map(i=>"x"+i).join(", "),row.equations?.join(", "),row.euler,row.point_count];
-      for (const value of values) tr.append(el("td", value == null || value==="" ? "—" : String(value)));
-    }
-    frame.append(table); return frame;
+  const reader=window.catalogueRecords, data=window.catalogueData;
+  let archive, pending;
+  function button(title,fn,style="text-button") {
+    const b=el("button",title,style); b.type="button"; b.addEventListener("click",fn); return b;
   }
-  const reader = window.catalogueRecords;
+  function copy(title,text) {
+    return button(title,async e=>{
+      const b=e.currentTarget;
+      try { await navigator.clipboard.writeText(text); b.textContent="Copied"; }
+      catch { b.textContent="Select the text to copy"; }
+      setTimeout(()=>{b.textContent=title;},1800);
+    });
+  }
+  function actionTitle(id){
+    const local=id.split("_").pop();
+    return (local.startsWith("I")?"Divisor exchange ":"Reflection ")+local;
+  }
+  function heading(p,poly){
+    const h=el("h2","Polytope "+p+" · ");
+    h.append(el("i","h"),el("sup","1,1")," = "+poly.h11);
+    return h;
+  }
+  function releasePanel(spec,seq,complete,requestId){
+    const section=el("div",null,"source"), picker=el("select"), file=el("input");
+    const bytes=n=>n<1e6?Math.ceil(n/1e3)+" kB":(n/1e6).toFixed(1)+" MB";
+    const caption=complete?"Load intersection numbers and the Stanley–Reisner ideal for this FRST.":"Open the four tables for "+requestId+".";
+    section.append(el("p",caption));
+    picker.add(opt("com","gh-proxy.com")); picker.add(opt("org","gh-proxy.org"));
+    const progress=el("p","","source-progress"); progress.setAttribute("role","status");
+    const cancel=button("Cancel",()=>pending?.abort());cancel.hidden=true;
+    const title="Read online · "+bytes(spec.bytes);
+    const go=button(title,()=>load(picker.value),"");
+    file.type="file";file.accept=".zip";file.addEventListener("change",()=>{if(file.files.length)load("local");});
+    const bulk=el("a",spec.volume);
+    bulk.href=data.releases+"/download/"+spec.tag+"/"+spec.volume;
+    section.append(fields("Release relay",picker),go,cancel,
+      el("p","Online reading sends the public GitHub file URL and byte range to the selected third party. Your browser verifies SHA-256 before opening the tables.","hint"),
+      fields("Or use a local ZIP",file),progress);
+    const download=el("small","GitHub volume · ");download.append(bulk);
+    section.append(download);
+    async function load(source){
+      pending?.abort();
+      const job=pending=new AbortController(), {signal}=job;
+      let timer, stalled=false;
+      const watch=()=>{
+        clearTimeout(timer);
+        if(source!=="local")timer=setTimeout(()=>{stalled=true;job.abort();},35000);
+      };
+      watch();
+      picker.disabled=file.disabled=go.disabled=true;cancel.hidden=false;
+      progress.classList.remove("error");progress.textContent="Opening the source archive…";
+      try {
+        const record=await window.catalogueArchive.open(spec,{source,file:file.files[0],signal,
+          progress:n=>{
+            if(n===spec.bytes)clearTimeout(timer);else watch();
+            progress.textContent=n===spec.bytes?"Verifying the archive…":"Reading "+bytes(n)+" of "+bytes(spec.bytes)+"…";
+          }});
+        if(seq!==routeNumber)return;
+        archive={pid:spec.pid,record};
+        await route();
+      }catch(e){
+        if(seq!==routeNumber)return;
+        progress.textContent=stalled?"No data for 35 seconds. Choose another relay or use a local ZIP.":
+          signal.aborted?"Transfer cancelled.":e.message+" Choose another source or use a local archive.";
+        progress.classList.toggle("error",stalled||!signal.aborted);
+        picker.disabled=file.disabled=go.disabled=false;cancel.hidden=true;file.value="";
+      }finally{clearTimeout(timer);}
+    }
+    return section;
+  }
+  async function showRank(spec,params,seq){
+    const {pid,rank:h,count}=spec, p=pid.split("_")[1], action=params.get("i");
+    const area=$("result"), local=archive?.pid===pid;
+    let rec;
+    try{rec=local?archive.record:await data.view(spec);}
+    catch(error){
+      if(seq!==routeNumber)return;
+      area.append(el("h2",pid),releasePanel(spec,seq,false,params.get("t")||pid));
+      throw Error("The GitHub record block is unavailable. "+error.message+" You can still use the release below.");
+    }
+    if(seq!==routeNumber)return;
+    const {polytope,actions}=rec;
+    if(action && !actions.some(r=>labelId(r)===action))throw Error(action+" is absent from "+pid+".");
+    const signal=(pending=new AbortController()).signal;
+    let tid=params.get("t") || await rec.first(action,signal);
+    if(tid && /^\d+$/.test(tid))tid=pid+"_TX"+tid;
+    const n=tid?Number(tid.split("_TX")[1]):null;
+    if(tid && (!Number.isSafeInteger(n)||n<1||n>count[0]||tid!==pid+"_TX"+n))throw Error("Choose an FRST from TX1 to TX"+count[0]+" for "+pid+".");
+    const entry=tid && await rec.entry(tid,signal);
+    if(seq!==routeNumber)return;
+    const nav=el("form",null,"entry-picker");
+    const tri=el("input"); tri.type="number";tri.id="tri";tri.min=1;tri.max=count[0];tri.required=true;
+    tri.value=n??"";tri.placeholder="1–"+count[0];
+    const go=el("button","Open FRST","secondary");go.type="submit";
+    nav.append(fields("FRST number (TX)",tri),go);
+    nav.addEventListener("submit",e=>{e.preventDefault();navigate(h,p,pid+"_TX"+tri.value);});
+    if(n>1)nav.append(button("Previous",()=>navigate(h,p,pid+"_TX"+(n-1))));
+    if(n && n<count[0])nav.append(button("Next",()=>navigate(h,p,pid+"_TX"+(n+1))));
+    if(actions.length>1){
+      const act=el("select");act.add(opt("","Select an action"));
+      for(const row of actions)act.add(opt(labelId(row),actionTitle(labelId(row))));
+      act.onchange=()=>{if(act.value)navigate(h,p,null,act.value);};
+      nav.append(fields("First FRST supporting an action",act));
+    }
+    area.append(heading(p,polytope),el("p",number(count[0])+" FRSTs · "+number(count[1])+" involution"+(count[1]===1?"":"s")+" · "+number(count[2])+" eigenfamilies","meta"));
+    if(entry)area.append(reader.nav());
+    area.append(nav);
+    if(!entry){
+      const id=[tid||pid,action?.split("_").pop(),params.get("s")].filter(Boolean).join("_");
+      try{
+        const hit=JSON.parse(sessionStorage.getItem("catalogue-selection"));
+        if(hit?.id===id){
+          const facts=reader.list();
+          for(const [label,value] of Object.entries(hit.fields))reader.label(facts,label,value);
+          area.append(el("h3","Selected search result"),el("code",id),facts);
+        }
+      }catch{}
+      area.append(releasePanel(spec,seq,false,id));
+    }
+    area.append(sectionTitle("polytope","Polytope"),reader.polytope(polytope),disclosure("Polytope data",polytope));
+    if(!entry) {
+      if(action)area.append(sectionTitle("involution","Involution"),reader.involution(actions.find(r=>labelId(r)===action)));
+      return;
+    }
+    area.append(sectionTitle("triangulation","Triangulation · "+tid.split("_").pop()));
+    if(!entry.triangulation)area.append(releasePanel(spec,seq,true,tid));
+    else if(!local){
+      const link=el("a","Original volume · "+spec.volume);
+      link.href=data.releases+"/download/"+spec.tag+"/"+spec.volume;
+      area.append(link);
+    }
+    selectAction(h,p,tid,entry,action,params.get("s"),area,polytope);
+  }
   function sectionTitle(id,text) {
     const title=el("h3",text);
     title.id="record-"+id;
@@ -152,13 +271,22 @@
   }
   function family(row,coefficients,poly) {
     const box=el("div",null,"sector");
-    const title=el("h4","Polynomial parity "+sign(row.polynomial_parity));
-    box.append(title,el("div",sectorId(row),"meta"),reader.nav());
+    const title=el("h4",actionTitle(row.involution_id)+" · Polynomial parity "+sign(row.polynomial_parity));
+    const code=el("div",null,"record-id");
+    code.append(el("code",sectorId(row)),copy("Copy ID",sectorId(row)));
+    box.append(title,code,reader.nav());
     const facts=reader.list();
     reader.label(facts,"Ω parity",sign(row.omega_parity));
     reader.label(facts,"Generic smoothness",row.smoothness ?? "No verdict");
     reader.label(facts,"Fixed-set Euler χ",row.euler_fixed);
-    box.append(facts,reader.hodge(row,poly),el("h4","Fixed loci on X"),fixedRows(row.fixed_loci),reader.polynomials(row.polynomials));
+    const loci=row.fixed_loci;
+    const known=loci?.every(x=>x.type!=null && (x.type!=="O3" || Number.isSafeInteger(x.point_count)));
+    const points=known?loci.reduce((n,x)=>n+(x.type==="O3"?x.point_count:0),0):null;
+    const eligible=row.smoothness==="smooth" && row.omega_parity===-1 && loci?.length &&
+      loci.every(x=>x.type==="O3"||x.type==="O7") && Number.isSafeInteger(row.euler_fixed);
+    reader.label(facts,"O3 points",points);
+    reader.label(facts,"D3 tadpole (local D7 stacks)",eligible?row.euler_fixed/4:"—");
+    box.append(facts,reader.hodge(row,poly),el("h4","Fixed loci on X"),reader.fixedRows(row.fixed_loci),reader.polynomials(row.polynomials));
     if (coefficients != null) box.append(reader.coefficients(coefficients),disclosure("Coefficient definitions",coefficients));
     box.append(disclosure("Full eigenfamily record",row));
     return box;
@@ -166,13 +294,13 @@
   function selectAction(h,p,tri,entry,requested,parity,area,poly) {
     const invols=entry.involutions, families=entry.sectors ?? entry.orientifolds;
     if (!Array.isArray(invols) || !Array.isArray(families)) throw Error("The FRST record lacks its action or family table.");
-    const label=entry.triangulation.triangulation_id;
-    area.append(reader.triangulation(entry.triangulation),disclosure("Triangulation data · "+label,entry.triangulation));
-    area.append(objectLink("Download FRST and linked records (JSON)",{triangulation:entry.triangulation,involutions:invols,orientifolds:families,coefficients:entry.coefficients ?? {}},label+".json"));
+    const label=entry.triangulation?.triangulation_id??tri;
+    if(entry.triangulation)area.append(reader.triangulation(entry.triangulation),disclosure("Triangulation data · "+label,entry.triangulation));
+    area.append(objectLink(entry.triangulation?"Download FRST and linked records (JSON)":"Download linked families without FRST geometry (JSON)",{polytope:poly,triangulation:entry.triangulation??null,involutions:invols,orientifolds:families,coefficients:entry.coefficients ?? {}},label+".json"));
     area.append(sectionTitle("involution","Involution"));
     if (!invols.length) { area.append(el("p","No involutions recorded on this triangulation.")); return; }
     const control=el("select"); control.id="action"; 
-    for (const row of invols) control.add(opt(labelId(row),labelId(row)+" · "+(row.type ?? "involution")));
+    for (const row of invols) control.add(opt(labelId(row),actionTitle(labelId(row))));
     const id=requested ?? labelId(invols[0]);
     const active=invols.find(r=>labelId(r)===id);
     control.value=id;
@@ -188,19 +316,19 @@
       const suffix=sectorId(row).split("_").pop();
       const permalink=el("a","Link to eigenfamily");
       permalink.href=viewURL(h,p,tri,id,suffix);
-      box.append(permalink);
+      box.querySelector(".record-id").append(permalink,copy("Copy link",permalink.href),objectLink("JSON",row,sectorId(row)+".json"));
       area.append(box);
       if (suffix===parity) selected=box;
     }
     if (parity) {
       if (!selected) throw Error(parity+" is absent for this triangulation and involution.");
-      selected.dataset.selected=""; selected.tabIndex=-1; selected.focus({preventScroll:true}); selected.scrollIntoView({block:"start"});
+      selected.dataset.selected=""; selected.scrollIntoView({block:"start"});
     }
   }
   async function showPoly(h,p,loaded,params,seq) {
     const {record,zip,base,browserFile,bulk,volume,batchName}=loaded, full=record.polytope.polytope_id;
     const result=$("result");
-    result.append(el("h2",full),sectionTitle("polytope","Polytope"),reader.polytope(record.polytope),disclosure("Polytope data",record.polytope));
+    result.append(heading(p,record.polytope),sectionTitle("polytope","Polytope"),reader.polytope(record.polytope),disclosure("Polytope data",record.polytope));
     if (zip) result.append(download("Download source batch (ZIP)",zip.href,zip.pathname.split("/").pop()));
     if (browserFile) {
       result.append(download("Download this browser data file (.gz)",browserFile.href,browserFile.pathname.split("/").pop()));
@@ -215,7 +343,7 @@
     result.firstElementChild.after(toc);
     result.append(sectionTitle("triangulation","Triangulation"));
     const control=el("select"); control.id="tri";
-    for (const tri of all) control.add(opt(tri.id,tri.id));
+    for (const tri of all) control.add(opt(tri.id,String(tri.id).split('_').pop()));
     const action=params.get("i");
     const first=action && !params.has("t") ? all.find(tri=>tri.involutions?.some(row=>labelId(row)===action)) : null;
     const entryId=String(params.get("t") ?? first?.id ?? all[0].id);
@@ -233,79 +361,120 @@
     if (seq!==routeNumber) return;
     selectAction(h,p,String(picked.id),entry,action,params.get("s"),result,record.polytope);
   }
+  function offerBrowse(h){
+    const box=el("details"),r=ranks.find(r=>r.value===h);
+    if(!r)return;
+    box.append(el("summary","Browse "+number(r.polytopes)+" polytopes at h¹,¹ = "+h));
+    $("browse").replaceChildren(box);
+    box.addEventListener("toggle",async()=>{
+      if(!box.open)return;
+      box.append(el("p","Loading identifiers…","meta"));
+      try{
+        const ids=h>=8?Array.from((await data.index(h)).keys()):r.batch_index?Object.keys((await catalogueIndex(r)).polytopes):r.polytope_ids;
+        if(!box.isConnected)return;
+        browse(r,ids);$("browse").firstChild.open=true;
+      }catch(e){box.lastChild.textContent=e.message;}
+    });
+  }
   async function route() {
-    const seq=++routeNumber, params=new URLSearchParams(location.search);
-    const h=Number(params.get("h") ?? ranks[0]?.value), rank=ranks.find(r=>r.value===h);
+    const seq=++routeNumber;
+    pending?.abort();
+    let params=new URLSearchParams(location.search);
+    if(params.has("id")){
+      const id=params.get("id");
+      try{
+        const args=lookupId(id,Number(params.get("h")||(params.get("scope")==="nid"?9:1)));
+        const url=viewURL(...args);
+        history.replaceState(null,"",url);params=url.searchParams;
+      }catch{status("Invalid catalogue ID.",true);return;}
+    }
+    const h=Number(params.get("h")||params.get("rank")||(params.get("scope")==="nid"?9:1));
+    const rank=ranks.find(r=>r.value===h);
+    const detail=params.has("p");
+    for(const id of ["home","lookup","field-search"])$(id).hidden=detail;
+    $("record-bar").hidden=!detail;
     $("result").replaceChildren(); $("browse").replaceChildren();
-    for (const u of urls) URL.revokeObjectURL(u);
-    urls=[]; status();
-    if (!rank) {status("This Hodge number is absent from the available data.",true); return;}
-    $("rank").value=h; $("pid").value=params.get("p") ?? "";
-    try {
-      const index=rank.batch_index ? await catalogueIndex(rank) : null;
-      if (seq!==routeNumber) return;
-      const ids=index ? Object.keys(index.polytopes) : rank.polytope_ids;
-      browse(rank,ids,params.get("p"));
-      if (!params.has("p")) return;
-      const p=shortPoly(params.get("p"),h);
-      status("Loading P"+h+"_"+p+"…");
-      const loaded=await getPoly(rank,p,index);
-      if (seq!==routeNumber) return;
-      lastPoly=loaded;
-      await showPoly(h,p,loaded,params,seq);
-      if (seq===routeNumber) status();
-    } catch (error) { if (seq===routeNumber) status(error.message,true); }
+    for(const u of urls)URL.revokeObjectURL(u);
+    urls=[];status();
+    if(!rank){status("Choose an available Hodge number.",true);return;}
+    $("rank").value=h;$("pid").value=params.get("p")??"";
+    if(!detail){offerBrowse(h);return;}
+    try{
+      const p=shortPoly(params.get("p"),h), full="P"+h+"_"+p;
+      status("Loading "+full+"…");
+      if(archive?.pid!==full)archive=null;
+      if(h>=8){
+        const map=await data.index(h);
+        if(seq!==routeNumber)return;
+        if(!map.has(p)){
+          if(map.has("K"+p)){
+            const a=polyLink(h,"K"+p);$("result").append("Open the K-prefixed record ",a,".");
+          }
+          throw Error(full+" is absent from this edition.");
+        }
+        await showRank(map.get(p),params,seq);
+      }else{
+        const index=rank.batch_index?await catalogueIndex(rank):null;
+        if(seq!==routeNumber)return;
+        const loaded=await getPoly(rank,p,index);
+        if(seq!==routeNumber)return;
+        lastPoly=loaded;
+        await showPoly(h,p,loaded,params,seq);
+      }
+      if(seq===routeNumber)status();
+    }catch(error){if(seq===routeNumber)status(error.message,true);}
   }
   async function start() {
-    if (location.protocol==="file:") throw Error("Open this catalogue through a local HTTP server to load the data files.");
-    const url=new URL("manifest.json",dataRoot), manifest=await json(url,"Catalogue manifest");
-    if (manifest.data_base_url) dataRoot=new URL(manifest.data_base_url.replace(/\/?$/,"/"),url);
-    ranks=manifest.h11;
-    if (!Array.isArray(ranks) || !ranks.length) throw Error("The catalogue manifest has no available Hodge ranks.");
-    $("edition").textContent=[manifest.version,manifest.status].filter(v=>typeof v==="string" && v).join(" · ");
-    if (manifest.download_base) $("counts").closest("table").tHead.rows[0].append(el("th","Bulk data"));
-    for (const r of ranks) {
-      $("rank").add(opt(r.value,r.value));
-      const tr=$("counts").insertRow(), th=el("th"); th.scope="row";
-      const a=el("a",r.value); a.href=viewURL(r.value); th.append(a); tr.append(th);
-      for (const val of [r.polytopes,r.triangulations,r.involutions,r.sectors]) tr.append(el("td",number(val)));
-      if (manifest.download_base) {
-        const cell=tr.insertCell();
-        if (r.bulk_url) {
-          const a=el("a","Four-table archive parts"); a.href=r.bulk_url; cell.append(a);
-        } else {
-          const file=r.bulk_file ?? "h11-"+r.value+"-four-tables.zip";
-          const base=new URL(manifest.download_base.replace(/\/?$/,"/"),document.baseURI);
-          cell.append(download("Four tables (ZIP)",new URL(file,base).href,file));
-        }
+    const url=new URL("manifest.json",dataRoot);
+    const [manifest,config]=await Promise.all([json(url,"Catalogue manifest"),data.config()]);
+    if(manifest.data_base_url)dataRoot=new URL(manifest.data_base_url.replace(/\/?$/,"/"),url);
+    ranks=[...manifest.h11,...config.ranks];
+    for(const r of ranks){
+      $("rank").add(opt(r.value,"h¹,¹ = "+r.value));
+      const tr=$(r.value>=9?"high-counts":"counts").insertRow(), th=el("th");th.scope="row";
+      const a=el("a",r.value);a.href="?search=1&rank="+r.value;th.append(a);tr.append(th);
+      for(const val of [r.polytopes,r.triangulations,r.involutions,r.sectors])tr.append(el("td",number(val)));
+      const cell=tr.insertCell();
+      if(r.bulk_url){
+        const a=el("a","Volumes");a.href=r.bulk_url;cell.append(a);
+      }else{
+        const file=r.bulk_file??"h11-"+r.value+"-four-tables.zip";
+        const base=new URL(manifest.download_base.replace(/\/?$/,"/"),document.baseURI);
+        cell.append(download("ZIP",new URL(file,base).href,file));
       }
     }
-    const foot=$("counts").closest("table").createTFoot().insertRow(), total=el("th","Total"); total.scope="row"; foot.append(total);
-    for (const key of ["polytopes","triangulations","involutions","sectors"]) {
-      const sum=ranks.reduce((count,r)=>count+r[key],0);
-      foot.insertCell().textContent=number(sum);
+    for(const high of [false,true]){
+      const foot=$(high?"high-counts":"counts").closest("table").createTFoot().insertRow(), total=el("th","Total");
+      total.scope="row";foot.append(total);
+      for(const key of ["polytopes","triangulations","involutions","sectors"]){
+        const sum=ranks.filter(r=>(r.value>=9)===high).reduce((count,r)=>count+r[key],0);
+        foot.insertCell().textContent=number(sum);
+      }
+      foot.insertCell();
     }
-    if (manifest.download_base) foot.insertCell();
-    if (manifest.sample?.polytope!=null) {
-      const h=Number(manifest.sample.h11), p=shortPoly(String(manifest.sample.polytope),h);
-      const a=polyLink(h,p); a.textContent="Example record · "+a.textContent;
-      $("lookup-form").after(a);
+    if(document.referrer){
+      const ref=new URL(document.referrer);
+      if(ref.origin===location.origin && ref.pathname===location.pathname && ref.searchParams.has("search")){
+        $("return-link").href=ref;$("return-link").textContent="← Search results";
+      }
     }
-    $("rank").addEventListener("change",()=>navigate($("rank").value));
-    $("lookup-form").addEventListener("submit",event=>{
+    $("another").onclick=()=>{$("lookup").hidden=!$("lookup").hidden;if(!$("lookup").hidden){offerBrowse(+$("rank").value);$("pid").select();}};
+    $("rank").addEventListener("change",()=>offerBrowse(+$("rank").value));
+    $("lookup-form").addEventListener("submit",async event=>{
       event.preventDefault();
-      try { navigate(...lookupId($("pid").value,Number($("rank").value))); }
-      catch (error) {status(error.message,true);}
-    });
-    document.addEventListener("click", event => {
-      const link = event.target.closest("a[href]");
-      if (!link || link.hasAttribute("download") || link.hasAttribute("data-search-record") || link.target || event.button !== 0 ||
-          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const url = new URL(link.href);
-      if (url.origin !== location.origin || url.pathname !== location.pathname || !url.search || url.hash || url.searchParams.has("search")) return;
-      event.preventDefault();
-      history.pushState(null, "", url);
-      route();
+      try{
+        const args=lookupId($("pid").value,Number($("rank").value));
+        const [h,p]=args;
+        if(h>=8 && /^\d+$/.test($("pid").value.trim())){
+          const map=await data.index(h);
+          if(map.has("K"+p)){
+            if(map.has(p)){status("Two catalogue IDs share this number. Choose one.");
+              $("status").append(" ",polyLink(h,p)," or ",polyLink(h,"K"+p));return;}
+            args[1]="K"+p;
+          }
+        }
+        location.assign(viewURL(...args));
+      }catch(error){status(error.message,true);}
     });
     window.addEventListener("popstate",route);
     await route();

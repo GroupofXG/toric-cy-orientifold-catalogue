@@ -2,7 +2,7 @@
 
 This repository accompanies **Toric Calabi–Yau orientifolds: constructions, fixed loci and O-plane charges** by Xu Cao and Xin Gao. [arXiv:2611.22785](https://arxiv.org/abs/2611.22785)
 
-**[Search by scientific properties](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1)** · [Look up a catalogue ID](https://groupofxg.github.io/toric-cy-orientifold-catalogue/#lookup) · [Data releases](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases) · [Reader’s guide](https://groupofxg.github.io/toric-cy-orientifold-catalogue/guide.html)
+**[Search the catalogue](https://groupofxg.github.io/toric-cy-orientifold-catalogue/)** · [Python queries](#query-with-python) · [Look up a catalogue ID](https://groupofxg.github.io/toric-cy-orientifold-catalogue/#lookup) · [Data releases](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases) · [Reader’s guide](https://groupofxg.github.io/toric-cy-orientifold-catalogue/guide.html)
 
 ## Coverage
 
@@ -27,28 +27,64 @@ An involution is counted once on its polytope and can occur on several FRSTs. Th
 <!-- NID HIGH START -->
 ## Higher-rank divisor exchanges
 
-These ranks cover favourable polytopes with a proper divisor exchange, every compatible FRST and both polynomial parities. Counts of FRSTs include each supporting fan once per polytope. [Search the NID catalogue](https://groupofxg.github.io/toric-cy-orientifold-catalogue/nid.html)
+At $h^{1,1}=9$ through $12$ the catalogue includes all proper divisor exchanges (NIDs) on favourable polytopes, every FRST supporting each exchange and both polynomial parities. This range excludes reflections. Counts of FRSTs include each supporting fan once per polytope. [Search the NID catalogue](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?scope=nid)
 
-| $h^{1,1}$ | NID-positive polytopes | Supporting FRSTs | Eigenfamilies | Download |
-|---:|---:|---:|---:|---|
-| 9 | 22,675 | 3,886,311 | 7,852,324 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h9-v1) |
-| 10 | 36,368 | 19,599,859 | 39,381,130 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h10-v1) |
-| 11 | 51,526 | 90,828,856 | 182,028,204 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h11-v1) |
-| 12 | 67,582 | 415,830,619 | 832,660,186 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h12-v1) |
+| $h^{1,1}$ | NID-positive polytopes | Supporting FRSTs | NIDs | Eigenfamilies | Download |
+|---:|---:|---:|---:|---:|---|
+| 9 | 22,675 | 3,886,311 | 25,629 | 7,852,324 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h9-v1) |
+| 10 | 36,368 | 19,599,859 | 40,358 | 39,381,130 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h10-v1) |
+| 11 | 51,526 | 90,828,856 | 55,792 | 182,028,204 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h11-v1) |
+| 12 | 67,582 | 415,830,619 | 72,833 | 832,660,186 | [Four tables](https://github.com/GroupofXG/toric-cy-orientifold-catalogue/releases/tag/nid-h12-v1) |
+| **Total** | **178,151** | **530,145,645** | **194,612** | **1,061,921,844** | |
 
 Download one polytope with `python fetch_nid.py P<h>_K<n>` using its catalogue ID. Each release includes a compressed TSV mapping external geometry keys to catalogue IDs and recording FRST support. Rank nine lists NID-positive objects. Higher ranks list every admitted exchange candidate.
 <!-- NID HIGH END -->
 
+## Query with Python
+
+[Download the Python client (ZIP)](https://groupofxg.github.io/toric-cy-orientifold-catalogue/catalogue-python.zip) and extract it into your working directory. Alternatively, save [catalogue.py](catalogue.py) and [select_families.py](select_families.py) together. The client uses the Python standard library and reads public files over HTTPS. No GitHub token or local copy of a rank is required.
+
+```python
+from catalogue import Catalogue
+
+db = Catalogue()
+filters = dict(scope="nid", smooth="smooth", o3="1..", euler=48, d3="12..")
+print(db.count(**filters))
+rows = db.search(**filters, limit=10, offset=0)
+for row in rows:
+    print(row["orientifold_id"], row["euler_fixed"], row["o3_points"], row["record_url"])
+if rows:
+    tables = db.record(rows[0]["orientifold_id"])
+    print(tables["orientifold"]["fixed_loci"])
+```
+
+| Argument | Selection |
+|---|---|
+| `scope="nid"` | All divisor exchanges at ranks 9–12. The default range is 1–8. Use `scope="all", kind="NID"` for exchanges across 1–12. |
+| `rank=12` | Only rank 12. With a specific rank, the client infers the relevant range. |
+| `planes=["O3", "O7"]` | Both plane types occur in one family. |
+| `euler=48`, `o3="1..5"`, `d3="49/4"` | Whole fixed-set Euler number, total O3 points, and local-stack D3 tadpole. Numeric bounds are inclusive. |
+| `smooth="smooth"`, `"singular"` or `"null"` | Generic smoothness verdict. A null value records no verdict. |
+| `query_url=...` | Reuse the filter settings of a web search in place of keyword filters. Pagination uses `offset` and `limit`. |
+
+This [example search](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1&scope=nid&smooth=smooth&o3=1..&euler=48&d3=12..) returns **3,337,031** eigenfamilies. For the assumed D7 configuration, $\chi(\mathrm{Fix}\,\sigma)=48$ fixes $L_{\mathrm{D3}}=12$, so the lower bound on the tadpole is redundant here. For instance, [P12_K29599_TX5064_I1_Pplus](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?h=12&p=K29599&t=P12_K29599_TX5064&i=P12_K29599_I1&s=Pplus) has nine O3 points.
+
+`count` reads grouped statistics. `search` retrieves only the identifier blocks needed for a page. For a stream of summaries, use `db.iter_search(**filters)`. Each result includes the published ID and a record link. See the [field guide](https://groupofxg.github.io/toric-cy-orientifold-catalogue/guide.html#python) for individual records and bulk export.
+
 ## Find a record
 
-The rank-eight reader locates public IDs and filters polytopes by $h^{2,1}$, NID availability and finite Cox action. Open the corresponding volume or original batch ZIP in the page to inspect fixed loci, Euler data, and the linked tables. The single-batch downloader fetches just the required ZIP member and verifies its SHA-256. [Rank-eight reader](https://groupofxg.github.io/toric-cy-orientifold-catalogue/rank-eight.html) · [Single-batch downloader](fetch_h8_batch.py)
+The [catalogue](https://groupofxg.github.io/toric-cy-orientifold-catalogue/) has two search ranges. Choose [NID and REF, ranks 1–8](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1) or [NID, ranks 9–12](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?scope=nid&search=1). Each result is one triangulation, action and polynomial sign. Click the polytope number to open that family. Use **Copy ID** for the identifier in the published tables. The prefix K is significant.
+
+At ranks 9–12 the browser can read the fixed loci, polynomials, Hodge splitting and Euler data for any family directly from GitHub. For ranks 8–12 it includes the geometry of TX1 on every polytope. Other rank-eight FRSTs and additional high-rank intersection tables can be opened with **Read online**. That button requests the relevant part of a release through the selected third-party relay and verifies its SHA-256. You can instead open a local ZIP in the browser, or use the direct GitHub downloaders [fetch_h8_batch.py](fetch_h8_batch.py) and [fetch_nid.py](fetch_nid.py).
 
 ```sh
 python fetch_h8_batch.py P8_K11 --output P8_K11.zip
 python select_families.py P8_K11.zip --kind REF --plane O7 --count
 ```
 
-You can start with a physics question even if you do not know a catalogue ID. Select a Hodge number and the O-planes that must occur together, then narrow the results by involution type, parity or generic smoothness. Each match is one polynomial eigenfamily on one triangulation for one involution. Open its ID to inspect the fixed components and their equations, or share the query URL with a colleague.
+### Example searches
+
+* [Smooth NID families with O3 points and a local D3 tadpole of at least 12 across ranks 9–12](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1&scope=nid&smooth=smooth&o3=1..&d3=12..).
 
 * [Families with both O3 and O7 at $h^{1,1}=2$](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1&rank=2&planes=O3,O7) (152 eigenfamilies).
 * [Smooth reflection families with O7 and whole fixed-set Euler characteristic 48 at $h^{1,1}=3$](https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1&rank=3&kind=REF&planes=O7&smooth=smooth&euler=48) (231 eigenfamilies).
@@ -87,13 +123,19 @@ To export the full records behind a web search, copy its URL and pass it to the 
 python select_families.py h11-2-four-tables.zip --query-url 'https://groupofxg.github.io/toric-cy-orientifold-catalogue/?search=1&rank=2&planes=O3,O7' > h2-o3-o7.jsonl
 ```
 
+## Reproducible queries
+
+Save the search URL, release tag and family IDs with your analysis. Counts refer to eigenfamily records. Two triangulations supporting the same involution contribute separate records for each sign. An empty fixed set, a missing fixed-locus decomposition and an unresolved smoothness test have distinct meanings in the tables.
+
+For ranks 8–12 the [reader manifest](site/data/index/reader.json) pins the Git revision containing the identifier blocks and the compressed record views. Property groups and the checksums of the views are in [site/data/index](site/data/index). The four-table downloads above are the source data. To check the Python client locally, run `python -m unittest test_catalogue` from the extracted client directory.
+
 ## Original catalogue
 
 The original divisor-exchange and coordinate-reflection data are available separately. For studies that use those files, cite the catalogue paper by Xu Cao, Hongfei Gao and Xin Gao. [Original repository](https://github.com/GroupofXG/anewcydatabase) · [Original data release](https://github.com/GroupofXG/anewcydatabase/releases/tag/data-v1) · [JHEP 10 (2024) 188](https://doi.org/10.1007/JHEP10(2024)188)
 
 ## Citation
 
-When citing a record, give its catalogue ID, the release tag (`h1-h6-20261120`, `h7-20261122` or `h8-20261201`), and the accompanying paper.
+When citing a record, give its catalogue ID, the release tag (`h1-h6-20261120`, `h7-20261122`, `h8-20261201` or `nid-h9-v1` through `nid-h12-v1`), and the accompanying paper.
 
 ```bibtex
 @misc{Cao:2026oee,

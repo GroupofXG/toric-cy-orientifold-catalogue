@@ -1,6 +1,6 @@
-"""Stream full matching eigenfamily records as JSON Lines from the public rank ZIPs."""
+"""Stream matching eigenfamilies from the published rank 1–12 ZIPs as JSON Lines."""
 import argparse
-from contextlib import ExitStack
+from contextlib import contextmanager
 from fractions import Fraction
 from glob import glob
 import json
@@ -10,16 +10,21 @@ import shutil
 import sys
 from tempfile import SpooledTemporaryFile
 from urllib.parse import parse_qs, urlsplit
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile, ZipFile, ZIP_STORED
 
 
 PLANE_BITS = {"O3": 1, "O5": 2, "O7": 4, "O9": 8, None: 16}
 ACTION_KINDS = {"reflection": ("R", "REF"), "divisor_exchange": ("I", "NID")}
 MAX_SAFE_INTEGER = 2**53 - 1
-CATEGORIES = {"rank": tuple("12345678"), "kind": ("NID", "REF"),
+CATEGORIES = {"rank": tuple(str(n) for n in range(1, 13)), "kind": ("NID", "REF"),
               "smooth": ("smooth", "singular", "null"), "parity": ("1", "-1"),
               "omega": ("1", "-1"), "finite": ("0", "1"),
               "fixed": ("listed", "empty", "unavailable")}
+RANKS_LOW = range(1, 9)
+RANKS_NID = range(9, 13)
+NUMBERED_BATCH = re.compile(r"batches/h([78])_b[0-9]{5}\.zip")
+NID_OBJECT = re.compile(r"objects/P(9|1[012])_K[1-9][0-9]*\.zip")
+FAMILY_TABLE = re.compile(r"h11=([1-9]|1[012])/orientifolds\.jsonl")
 
 
 def fixed_fields(loci):
@@ -108,6 +113,25 @@ def url_filters(url):
     return filters
 
 
+def query_ranks(url, filters):
+    """Match the web form's rank precedence, including links saved before scope=nid."""
+    if not url:
+        return range(1, 13)
+    params = parse_qs(urlsplit(url).query, keep_blank_values=True)
+    if "rank" in filters:
+        ranks = (filters.pop("rank"),)
+    else:
+        scope = params.get("scope", [""])[0]
+        if scope not in ("", "nid"):
+            raise ValueError(f"Unknown catalogue scope: {scope}")
+        h = params.get("h", [""])[0]
+        high = "rank" not in params and (scope == "nid" or (h.isdecimal() and int(h) >= 9))
+        ranks = RANKS_NID if high else RANKS_LOW
+    if ranks[0] >= 9 and filters.get("kind") == "REF":
+        raise ValueError("REF is available only at ranks 1–8")
+    return ranks
+
+
 def eligible_actions(archive, prefix, filters):
     if not ({"h21", "finite", "kind"} & filters.keys()):
         return None
@@ -159,6 +183,8 @@ def matches(row, filters, actions):
 
 def scan(archive, prefix, filters, count_only):
     actions = eligible_actions(archive, prefix, filters)
+    if actions is not None and not actions:
+        return 0
     count = 0
     with archive.open(prefix + "/orientifolds.jsonl") as data:
         for line in data:
@@ -170,9 +196,105 @@ def scan(archive, prefix, filters, count_only):
     return count
 
 
+def archive_layout(archive):
+    """Identify the rank by its inner names, independent of the downloaded filename."""
+    ranks, batches, direct = set(), [], []
+    for name in archive.namelist():
+        if name.endswith("/"):
+            continue
+        match = NUMBERED_BATCH.fullmatch(name) or NID_OBJECT.fullmatch(name)
+        if match:
+            ranks.add(int(match[1]))
+            batches.append(name)
+        elif name.startswith(("batches/", "objects/")):
+            raise ValueError(f"Unexpected member: {name}")
+        elif (match := FAMILY_TABLE.fullmatch(name)):
+            ranks.add(int(match[1]))
+            direct.append(name)
+    if len(ranks) != 1 or (batches and direct) or len(direct) > 1:
+        raise ValueError("Expected one rank's family table, numbered batches or NID object ZIPs")
+    rank, = ranks
+    return rank, batches
+
+
+def inputs(patterns, ranks):
+    """Preflight overlaps before writing to stdout, without holding all volumes open."""
+    files = []
+    seen_batches, seen_direct, whole, numbered = set(), set(), set(), set()
+    for pattern in patterns:
+        paths = [pattern] if Path(pattern).is_file() else sorted(glob(pattern))
+        if not paths:
+            raise ValueError(f"No input archive matches {pattern}")
+        for path in paths:
+            with ZipFile(path) as archive:
+                rank, batches = archive_layout(archive)
+                if rank not in ranks:
+                    label = str(ranks[0]) if len(ranks) == 1 else f"{ranks[0]}–{ranks[-1]}"
+                    raise ValueError(f"The search selects h11={label}, but {path} contains h11={rank}")
+                if batches:
+                    if rank in seen_direct:
+                        raise ValueError(f"Do not mix volumes and individual batches for h11={rank}")
+                    numbered.add(rank)
+                    for batch in batches:
+                        if batch in seen_batches:
+                            raise ValueError(f"Duplicate batch: {batch}")
+                        seen_batches.add(batch)
+                else:
+                    if rank in numbered or rank in whole:
+                        raise ValueError(f"Overlapping inputs for h11={rank}")
+                    if rank <= 6:
+                        whole.add(rank)
+                    else:
+                        # A downloaded batch can be renamed, and a rank-eight
+                        # batch can hold several polytopes. Check the actual IDs.
+                        with archive.open(f"h11={rank}/polytopes.jsonl") as rows:
+                            for row in map(json.loads, rows):
+                                pid = row["polytope_id"]
+                                if not pid.startswith(f"P{rank}_") or pid in seen_batches:
+                                    raise ValueError(f"Duplicate or inconsistent polytope: {pid}")
+                                seen_batches.add(pid)
+                        seen_direct.add(rank)
+                files.append((path, f"h11={rank}", batches))
+    return files
+
+
+@contextmanager
+def inner_zip(archive, name):
+    with archive.open(name) as src:
+        # The publisher stores original ZIPs uncompressed. Seek directly to
+        # the JSONL tables, even for objects exceeding 100 MiB.
+        if archive.getinfo(name).compress_type == ZIP_STORED and src.seekable():
+            with ZipFile(src) as inner:
+                yield inner
+        else:
+            with SpooledTemporaryFile(max_size=8 * 1024 * 1024) as temp:
+                shutil.copyfileobj(src, temp, 1024 * 1024)
+                temp.seek(0)
+                with ZipFile(temp) as inner:
+                    yield inner
+
+
+def count_matches(files, filters, count_only):
+    count = 0
+    target = re.match(r"^(P(?:9|1[012])_K[1-9][0-9]*)_", filters.get("id", ""))
+    for path, prefix, batches in files:
+        with ZipFile(path) as archive:
+            if not batches:
+                count += scan(archive, prefix, filters, count_only)
+                continue
+            for name in batches:
+                if target and name.startswith("objects/") and name != f"objects/{target[1]}.zip":
+                    continue
+                with inner_zip(archive, name) as inner:
+                    if inner.namelist().count(prefix + "/orientifolds.jsonl") != 1:
+                        raise ValueError(f"{name}: missing or duplicated family table")
+                    count += scan(inner, prefix, filters, count_only)
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", nargs="+", help="Rank ZIP files, original batch ZIP files, or numbered archive volumes")
+    parser.add_argument("archive", nargs="+", help="Rank ZIPs, individual batch/object ZIPs, or release volumes (wildcards accepted)")
     parser.add_argument("--query-url", help="Apply all property filters from a search link, across every results page")
     parser.add_argument("--id", help="exact orientifold_id")
     parser.add_argument("--kind", choices=("NID", "REF"))
@@ -198,65 +320,12 @@ def main():
         filters["smooth"] = None
     if args.id:
         filters["id"] = args.id
-    rank_filter = filters.pop("rank", None)
-    count = 0
-    with ExitStack() as stack:
-        archives = []
-        whole_ranks = set()
-        volume_ranks = set()
-        seen_batches = set()
-        paths = []
-        for pattern in args.archive:
-            expanded = [pattern] if Path(pattern).is_file() else sorted(glob(pattern))
-            if not expanded:
-                parser.error(f"No input archive matches {pattern}")
-            paths.extend(expanded)
-        for path in paths:
-            try:
-                archive = stack.enter_context(ZipFile(path))
-            except (BadZipFile, OSError) as exc:
-                parser.error(f"{path}: {exc}")
-            names = archive.namelist()
-            batches = [n for n in names if re.fullmatch(r"batches/h[78]_b[0-9]{5}\.zip",n)]
-            members = [n for n in names if re.fullmatch(r"h11=[0-9]+/orientifolds\.jsonl", n)]
-            if batches:
-                batch_names = set(batches)
-                ranks = {int(n[len("batches/h")]) for n in batches}
-                if len(ranks)!=1:
-                    parser.error(f"{path}: one volume must contain one rank")
-                rank, = ranks
-                if members or rank in whole_ranks:
-                    parser.error(f"{path}: overlapping rank-{rank} inputs")
-                if len(batches) != len(batch_names) or seen_batches.intersection(batch_names):
-                    parser.error(f"{path}: duplicate batch")
-                if any(n.startswith("batches/") and not n.endswith("/") and n not in batch_names for n in names):
-                    parser.error(f"{path}: unexpected member in batches/")
-                seen_batches.update(batches)
-                volume_ranks.add(rank)
-                prefix = f"h11={rank}"
-            elif len(members) == 1:
-                prefix, _ = members[0].split("/")
-                rank = int(prefix.split("=")[1])
-                if rank in whole_ranks or rank in volume_ranks:
-                    parser.error(f"Overlapping inputs for h11={rank}")
-                whole_ranks.add(rank)
-            else:
-                parser.error(f"{path}: expected one rank-level orientifolds.jsonl or numbered batch ZIP files")
-            if rank_filter is not None and rank_filter != rank:
-                parser.error(f"The search selects h11={rank_filter}, but {path} contains h11={rank}")
-            archives.append((archive, prefix, batches))
-        for archive, prefix, batches in archives:
-            if not batches:
-                count += scan(archive, prefix, filters, args.count)
-                continue
-            for batch in batches:
-                with archive.open(batch) as src, SpooledTemporaryFile(max_size=8*1024*1024) as temp:
-                    shutil.copyfileobj(src, temp, 1024*1024)
-                    temp.seek(0)
-                    with ZipFile(temp) as inner:
-                        if inner.namelist().count(prefix+"/orientifolds.jsonl") != 1:
-                            parser.error(f"{batch}: missing or duplicated family table")
-                        count += scan(inner, prefix, filters, args.count)
+    try:
+        ranks = query_ranks(args.query_url, filters)
+        files = inputs(args.archive, ranks)
+        count = count_matches(files, filters, args.count)
+    except (BadZipFile, OSError, ValueError, KeyError) as exc:
+        parser.error(str(exc))
     if args.count:
         print(count)
 

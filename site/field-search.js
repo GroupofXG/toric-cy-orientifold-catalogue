@@ -12,7 +12,7 @@
   const label = new Intl.NumberFormat("en-US");
   const base = new URL("./search/", document.baseURI);
   const categorical = {
-    rank: ["1", "2", "3", "4", "5", "6", "7"], kind: ["NID", "REF"],
+    rank: Array.from({length:12},(_,i)=>String(i+1)), kind: ["NID", "REF"],
     smooth: ["smooth", "singular", "null"], parity: ["1", "-1"], omega: ["1", "-1"],
     fixed: ["listed", "empty", "unavailable"], finite: ["0", "1"]
   };
@@ -78,12 +78,29 @@
     return {filters, page};
   }
 
+  let high=false;
+  const rankSelect = form.elements.namedItem("rank"), kind = form.elements.namedItem("kind");
+  const scope = () => high ? [9,10,11,12] : [1,2,3,4,5,6,7,8];
+  function setScope(upper) {
+    high = upper;
+    document.getElementById("lower").setAttribute("aria-pressed",String(!upper));
+    document.getElementById("higher").setAttribute("aria-pressed",String(upper));
+    document.getElementById("lower-example").hidden=upper;
+    document.getElementById("higher-example").hidden=!upper;
+    document.getElementById("scope-note").textContent=upper
+      ? "All proper divisor exchanges (NIDs) on favourable polytopes and every FRST supporting each exchange. Both polynomial signs are included. Reflections are outside this range."
+      : "All favourable polytopes and all FRSTs. Includes divisor exchanges (NID) and nontrivial coordinate sign classes (REF), each with both polynomial signs.";
+    rankSelect.replaceChildren(new Option(upper?"All (9–12)":"All (1–8)",""),...scope().map(r=>new Option(r,r)));
+    kind.disabled=upper;
+    if(upper)kind.value="NID";
+  }
   function fromForm() {
     const params = new URLSearchParams({search: "1"});
     for (const key of named) {
       const value = form.elements.namedItem(key).value.trim();
       if (value) params.set(key, value);
     }
+    if(high)params.set("scope","nid");
     const planes = new FormData(form).getAll("plane");
     if (planes.length) params.set("planes", planes.join(","));
     return params;
@@ -91,6 +108,7 @@
 
   function fillForm(filters) {
     for (const key of named) form.elements.namedItem(key).value = filters[key] || "";
+    if(high)kind.value="NID";
     for (const box of form.querySelectorAll("input[name=plane]")) box.checked = filters.planes.includes(box.value);
     if (Array.from(advanced.querySelectorAll("[name]")).some(el => filters[el.name])) advanced.open = true;
   }
@@ -109,7 +127,7 @@
   }
 
   async function readGzip(path) {
-    const response = await fetch(new URL(path, base));
+    const response = /^h(?:8|9|1[012])\//.test(path) ? await window.catalogueData.search(path) : await fetch(new URL(path, base));
     if (!response.ok) throw Error("The search index could not be loaded (HTTP " + response.status + "). Retry the search.");
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes.buffer; // The HTTP server may already have decoded it.
@@ -132,20 +150,23 @@
 
   function deltaBlock(buffer, limit) {
     const bytes = new Uint8Array(buffer), values = new Float64Array(limit);
-    let n = 0, previous = 0n, delta = 0n, shift = 0n;
-    for (const byte of bytes) {
-      delta |= BigInt(byte & 127) << shift;
-      if (byte & 128) {
-        shift += 7n;
-        if (shift >= 56n) throw Error("Invalid variable-length family identifier.");
-        continue;
+    let n = 0, prev = 0;
+    for (let i = 0; i < bytes.length;) {
+      let byte = bytes[i++];
+      const neg = byte & 1;
+      let step = (byte & 127) >>> 1, weight = 64;
+      while (byte >= 128) {
+        if (i === bytes.length || weight >= 2**55) throw Error("Incomplete or oversized family identifier.");
+        byte = bytes[i++];
+        step += weight * (byte & 127);
+        weight *= 128;
       }
-      previous += (delta >> 1n) ^ -(delta & 1n);
-      if (n === limit || previous < 0n || previous > BigInt(Number.MAX_SAFE_INTEGER)) throw Error("Invalid family identifier.");
-      values[n++] = Number(previous);
-      shift = 0n; delta = 0n;
+      prev += neg ? -1-step : step;
+      if (!Number.isSafeInteger(step) || !Number.isSafeInteger(prev) || prev < 0 || n === limit)
+        throw Error("Invalid family identifier.");
+      values[n++] = prev;
     }
-    if (shift !== 0n || !n) throw Error("Incomplete family ID block.");
+    if (!n) throw Error("Empty family ID block.");
     return values.subarray(0,n);
   }
 
@@ -158,7 +179,7 @@
       return new DataView(bytes);
     });
     // Retain only a few recently used ID blocks across page changes.
-    while (blockCache.size > 32) blockCache.delete(blockCache.keys().next().value);
+    while (blockCache.size > 6) blockCache.delete(blockCache.keys().next().value);
     return block;
   }
 
@@ -244,18 +265,27 @@
 
   function makeTable(rows) {
     const wrap = node("div", undefined, "scroll"), table = node("table", undefined, "properties-table");
-    const columns = ["Eigenfamily", "Hodge pair", "Action", "O-planes", "O3 points", "χ(Fix)", "D3 tadpole¹", "Smoothness"];
+    const columns = ["Polytope", "FRST", "Action", "γ", "Hodge pair", "O-planes", "O3 points", "χ(Fix)", "D3¹", "Smoothness"];
     const header = table.createTHead().insertRow();
     for (const title of columns) { const th = node("th",title); th.scope = "col"; header.append(th); }
     const body = table.createTBody();
     const csv = [["orientifold_id","h11","h21","kind","polynomial_parity","omega_parity","smoothness","fixed_state",
       "plane_types","euler_fixed","o3_points","h11_minus","h21_minus","finite_cox","local_d7_L_D3","record_url"]];
     for (const {data,row,id,url} of rows) {
-      const c = data.col, tr = body.insertRow(), a = node("a",id,"family-id");
+      const c = data.col, tr = body.insertRow(), a = node("a",id.split("_")[1],"family-id");
+      const [,,tri,act]=id.split("_");
+      a.title=id; a.setAttribute("aria-label","Open "+id);
+      const action=node("span",row[c.kind]+" "); action.append(node("span",act,"action-suffix"));
+      const parity=row[c.poly_parity]===1?"+1":"−1";
       a.href = url; a.dataset.searchRecord = "";
       const planes = planesText(row[c.fixed_state], row[c.planes]);
       const d3 = localD3Eligible(row,c) ? row[c.euler] / 4 : null;
-      const values = [a, "(" + data.rank + ", " + row[c.h21] + ")", row[c.kind], planes, row[c.o3],
+      if(data.rank===8)a.addEventListener("click",()=>{
+        const fields={"O-planes":planes,"O3 points":row[c.o3],"Fixed-set Euler χ":row[c.euler],
+          "D3 tadpole (local D7 stacks)":d3??"—","Generic smoothness":row[c.smooth]??"No verdict"};
+        try{sessionStorage.setItem("catalogue-selection",JSON.stringify({id,fields}));}catch{}
+      });
+      const values = [a, tri, action, parity, "(" + data.rank + ", " + row[c.h21] + ")", planes, row[c.o3],
         row[c.euler], d3, row[c.smooth] ?? "No verdict"];
       values.forEach((value,i) => {
         const cell = tr.insertCell(); cell.dataset.label = columns[i];
@@ -264,7 +294,7 @@
       csv.push([id,data.rank,row[c.h21],row[c.kind],row[c.poly_parity],row[c.omega],row[c.smooth],row[c.fixed_state],
         planes,row[c.euler],row[c.o3],row[c.h11_minus],row[c.h21_minus],row[c.finite],d3,url]);
     }
-    wrap.append(table, node("p", "¹ Geometric D3 tadpole for local D7 stacks. A dash indicates that the derivation does not apply or lacks data.", "field-help"));
+    wrap.append(table, node("p", "¹ D3 tadpole for local D7 stacks. A dash indicates missing or inapplicable data.", "field-help"));
     const text = csv.map(line => line.map(v => '"' + String(v ?? "").replaceAll('"','""') + '"').join(",")).join("\r\n");
     exportUrl = URL.createObjectURL(new Blob([text+"\r\n"],{type:"text/csv;charset=utf-8"}));
     return wrap;
@@ -309,10 +339,28 @@
     const box = node("div",undefined,"match-export");
     const help = node("a","Export full records as JSON Lines"); help.href = "./guide.html#export";
     const current = pageURL(1), details = node("details");
+    current.search=new URLSearchParams(current.search);
+    current.search=current.search.replaceAll("'","%27");
+    const api=node("details"), docs=node("a","Get the Python client");
+    docs.href="./guide.html#python";
+    const example=[
+      "from catalogue import Catalogue",
+      "",
+      "db = Catalogue()",
+      "query = "+JSON.stringify(current.href),
+      "print(db.count(query_url=query))",
+      "rows = db.search(query_url=query, limit=25, offset="+(25*(Number(new URLSearchParams(location.search).get("page")||1)-1))+")",
+      "for row in rows:",
+      "    print(row['orientifold_id'], row['euler_fixed'], row['o3_points'])",
+      "if rows:",
+      "    linked = db.record(rows[0]['orientifold_id'])"
+    ].join("\n");
+    api.append(node("summary","Use this query in Python"),node("pre",example),docs);
+    box.append(api);
     details.append(node("summary","Export full records (JSONL)"));
-    const archives = ranks.map(rank => rank === 7 ? "h11-7-four-tables-part*.zip" : "h11-" + rank + "-four-tables.zip").join(" ");
+    const archives = ranks.map(rank => rank >= 9 ? "nid-h"+rank+"-*.zip" : rank === 8 ? "h11-8-four-tables-*.zip" : rank === 7 ? "h11-7-four-tables-part*.zip" : "h11-" + rank + "-four-tables.zip").map(file=>file.includes("*")?"'"+file+"'":file).join(" ");
     const command = "python select_families.py " + archives + " --query-url '" + current.href + "' > matches.jsonl";
-    const advice = ranks.includes(7) ? "Save every rank-seven archive part for a complete rank-seven export. The command scans the files you supply." : "Run this command with the rank downloads used by the search.";
+    const advice = ranks.some(r=>r>=7) ? "For complete results use every numbered volume in the selected ranks. The command scans only the files you supply." : "Run this command with the rank downloads used by the search.";
     details.append(node("p",advice,"field-help"),node("pre",command),help);
     if (count > maxBrowserExport) {
       box.append(node("p","This query exceeds the browser export limit of " + label.format(maxBrowserExport) +
@@ -367,12 +415,19 @@
     const seq = ++request, params = new URLSearchParams(location.search);
     output.replaceChildren();
     revokeExports(); tell("");
-    if (!params.has("search")) { fillForm({planes:[]}); return; }
+    const upper=params.has("rank")?Number(params.get("rank"))>=9:params.get("scope")==="nid" || Number(params.get("h"))>=9;
+    setScope(upper);
+    if (!params.has("search")) {
+      try {const {filters}=readQuery(params); if(!filters.rank && params.has("h"))filters.rank=params.get("h");fillForm(filters);}
+      catch { fillForm({planes:[]}); }
+      return;
+    }
     try {
       const {filters, page} = readQuery(params);
       fillForm(filters);
-      const numbers = filters.rank ? [Number(filters.rank)] : categorical.rank.map(Number);
-      tell("Loading property index for " + (filters.rank ? "h¹,¹ = " + filters.rank : "all seven ranks") + "…");
+      if (high && filters.kind==="REF") throw Error("REF is available only at ranks 1–8.");
+      const numbers = filters.rank ? [Number(filters.rank)] : scope();
+      tell("Loading property index for " + (filters.rank ? "h¹,¹ = " + filters.rank : high ? "ranks 9–12" : "ranks 1–8") + "…");
       const ranks = await Promise.all(numbers.map(getRank));
       if (seq !== request) return;
       const {matches, count} = selectGroups(ranks, filters);
@@ -389,11 +444,16 @@
       if (seq !== request) return;
       const info = node("p", "Showing " + label.format(begin+1) + "–" + label.format(end) + ". ", "search-info");
       const link = node("a", "Link to this search"); link.href = pageURL(selected); info.append(link);
-      output.append(info, makeTable(rows), pageTools(selected,pages), fullExport(matches,count,numbers));
+      const help=node("p","Select the polytope number to open that family. γ is the polynomial sign.","field-help");
+      output.append(info,help,makeTable(rows),pageTools(selected,pages),fullExport(matches,count,numbers));
       tell("");
     } catch (e) { if (seq === request) tell(e.message, true); }
   }
 
+  rankSelect.addEventListener("change",()=>{
+    const rank=document.getElementById("rank");
+    if(rank.options.length && rankSelect.value){rank.value=rankSelect.value;rank.dispatchEvent(new Event("change"));}
+  });
   form.addEventListener("submit", event => {
     event.preventDefault();
     const params = fromForm();
@@ -403,10 +463,24 @@
     navigate(url);
   });
   form.addEventListener("reset", () => {
-    if (new URLSearchParams(location.search).has("search")) history.pushState(null,"",new URL("./",document.baseURI));
+    history.pushState(null,"",new URL(high?"./?scope=nid":"./",document.baseURI));
+    queueMicrotask(()=>setScope(high));
     request++; output.replaceChildren(); tell(""); advanced.open = false;
     revokeExports();
   });
+  for (const [id,upper] of [["lower",false],["higher",true]]) {
+    document.getElementById(id).addEventListener("click",()=>{
+      if(high===upper)return;
+      const rank=document.getElementById("rank");
+      if(rank.options.length){rank.value=String(upper?9:1);rank.dispatchEvent(new Event("change"));}
+      const before=fromForm();before.delete("rank");before.delete("kind");before.delete("scope");
+      if(upper)before.set("scope","nid");
+      before.delete("search");
+      const url=new URL("./",document.baseURI);url.search=before;
+      history.pushState(null,"",url);revokeExports();request++;output.replaceChildren();tell("");
+      setScope(upper);try{fillForm(readQuery(before).filters);}catch(e){tell(e.message,true);}
+    });
+  }
   window.addEventListener("popstate", () => run());
   run();
 })();
